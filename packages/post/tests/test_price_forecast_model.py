@@ -89,6 +89,11 @@ class PriceForecastModelTest(unittest.TestCase):
             point(train_days=21, short_train_days=(14,)),
             (point(train_days=21, short_train_days=()) + point(train_days=14, short_train_days=())) / 2,
         )
+        # A guard of 0 replaces every quarter-hour of the short fit by the long one.
+        np.testing.assert_allclose(
+            point(train_days=21, short_train_days=(14,), window_guard_eur_mwh=0.0),
+            point(train_days=21, short_train_days=()),
+        )
 
     def test_forecast_day_covers_local_day_on_clock_changes(self) -> None:
         # LEAR alone: the EXAA mean would give the two 02:xx hours their own values

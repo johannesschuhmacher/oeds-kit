@@ -293,7 +293,10 @@ def forecast_day_upstream(
         inclusive="left",
     )
     mtu = delivery_local.hour * 4 + delivery_local.minute // 15
-    y_pred = np.mean(forecasts, axis=0)[mtu]
+    # `windows` is sorted, so the last fit is the `train_days` one.
+    fits = np.array(forecasts)
+    fits = np.where(np.abs(fits - fits[-1]) <= config.window_guard_eur_mwh, fits, fits[-1])
+    y_pred = fits.mean(axis=0)[mtu]
     y_true = forecast_df["y_true"].to_numpy(dtype=float)[mtu]
     index_utc = delivery_local.tz_convert("UTC")
     # Mean with the EXAA price of the target day; quarter-hours without EXAA keep LEAR.

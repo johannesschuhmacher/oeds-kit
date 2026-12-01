@@ -10,9 +10,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 - Day-ahead price forecast: LEAR is fitted on 56, 112, 182 and 364 training days
   (`short_train_days` below `train_days`), and the forecast takes the mean of the
-  four fits before the EXAA weights. Backtest 1 Aug - 16 Nov 2026 (108 days, with
-  the weekend and holiday rules): daily RMSE 16.14 -> 15.98 EUR/MWh, better on 70
-  days, Oct/Nov 18.28 -> 17.89. The forecast run takes about 1.5 minutes longer.
+  four fits before the EXAA weights. A quarter-hour of a short fit more than
+  100 EUR/MWh away from the 364-day fit takes the 364-day value
+  (`window_guard_eur_mwh`); the short fits occasionally explode. Backtest every
+  second day from 1 Oct 2025 to 25 Nov 2026 (211 days, with the weekend and
+  holiday rules): daily RMSE 14.67 -> 14.41 EUR/MWh, better on 65 % of the days.
+  The forecast run takes about 1.5 minutes longer.
   Model version 0.4.0.
 - Day-ahead price forecast: the quantile offsets (quantiles of SDAC - EXAA of
   the past 56 days) are scaled with the square root of the target day's EXAA

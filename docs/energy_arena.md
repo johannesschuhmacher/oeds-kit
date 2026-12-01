@@ -40,10 +40,12 @@ lowered the mean daily RMSE from 18.4 (LEAR on 56 days, used until November
 2026) to 17.0 EUR/MWh and the WIS from 9.0 to 8.2; EXAA alone had 18.8.
 
 The LEAR forecast itself is the mean of four LEAR fits on the past 56, 112,
-182 and 364 days (`short_train_days`). From 1 August to 16 November 2026 (108
-days) this lowered the daily RMSE of the submitted forecast from 16.14 to
-15.98 EUR/MWh, better on 70 days; the gain is mostly in October and November
-(18.28 to 17.89).
+182 and 364 days (`short_train_days`). The short fits occasionally explode in
+single quarter-hours, so a quarter-hour more than 100 EUR/MWh away from the
+364-day fit takes the 364-day value (`window_guard_eur_mwh`). On every second
+day from 1 October 2025 to 25 November 2026 (211 days) this lowered the daily
+RMSE of the submitted forecast from 14.67 to 14.41 EUR/MWh, better on 65 % of
+the days.
 
 Sundays and Mondays are the exception (`stale_exaa_weight`,
 `stale_spread_weight`). The EXAA trades on working days only, so their EXAA
