@@ -53,6 +53,12 @@ to 21.31 EUR/MWh (90 each). Days after an EXAA holiday (`exaa_auction_day`:
 EUR/MWh on 14 days. Wider quantiles on these days scored worse. The quantiles are the point forecast shifted by quantiles of the SDAC - EXAA
 differences of the past 56 days, not an error model of the forecast; offsets
 from the forecast's own past errors or per hour of day did not score better.
+The offsets are scaled with the square root of the target day's EXAA
+intraday standard deviation relative to the median of the past 56 days
+(`quantile_exaa_std_power`): SDAC - EXAA is larger on days with a wide EXAA
+profile. From 1 October 2025 to 25 November 2026 (every second day, 211 days)
+this lowered the mean pinball loss of the five Arena quantiles from 3.42 to
+3.36, better on 64 % of the days.
 
 Weather covariates (temperature, wind speed at 80 m and shortwave radiation,
 German averages from `open_meteo`) enter only once the crawler's kept daily

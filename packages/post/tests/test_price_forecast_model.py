@@ -40,6 +40,24 @@ class PriceForecastModelTest(unittest.TestCase):
         self.assertIn("exaa_d0_mtu_00", result.feature_columns)
         self.assertIn("load_d0_mtu_00", result.feature_columns)
 
+    def test_quantile_offsets_scale_with_target_day_exaa_spread(self) -> None:
+        target_date = pd.Timestamp("2026-05-19").date()
+        price, exaa, covariates = generate_self_test_series(days=35, end_date=target_date)
+        day_start = pd.Timestamp(target_date).tz_localize("Europe/Berlin").tz_convert("UTC")
+        price = price[price.index < day_start]
+        config = PriceForecastConfig(train_days=14, quantile_exaa_std_power=0.5)
+
+        def offsets(exaa_series):
+            result = forecast_day_upstream(price, exaa_series, covariates, target_date, config)
+            q = result.quantile_forecast.pivot(index="delivery_start_utc", columns="quantile", values="value_eur_mwh")
+            return q.sub(result.point_forecast.set_index("delivery_start_utc")["value_eur_mwh"], axis=0).iloc[0]
+
+        # Four times the EXAA spread on the target day, past days unchanged: offsets x 2.
+        day = exaa.index >= day_start
+        wide = exaa.copy()
+        wide[day] = exaa[day].mean() + 4 * (exaa[day] - exaa[day].mean())
+        np.testing.assert_allclose(offsets(wide), 2 * offsets(exaa))
+
     def test_point_forecast_is_mean_of_lear_and_exaa(self) -> None:
         # Tuesday: exaa_weight. Monday (EXAA from Friday): stale_exaa_weight plus the shift.
         for day, weight in (("2026-05-19", 0.5), ("2026-05-18", 0.2)):

@@ -167,7 +167,15 @@ def _quantiles_from_residual_proxy(
     if residuals.empty:
         residual_offsets = pd.Series(0.0, index=list(config.quantiles))
     else:
-        residual_offsets = residuals.tail(config.residual_days * 96).quantile(list(config.quantiles))
+        recent = residuals.tail(config.residual_days * 96)
+        residual_offsets = recent.quantile(list(config.quantiles))
+        # Widen or narrow the offsets with the intraday spread of the target day's EXAA,
+        # relative to the past days, see PriceForecastConfig.quantile_exaa_std_power.
+        target_exaa = exaa_clean.reindex(pd.DatetimeIndex(point["delivery_start_utc"])).dropna()
+        past_exaa = exaa_clean.reindex(recent.index).dropna()
+        past_std = past_exaa.groupby(past_exaa.index.tz_convert(BERLIN_TZ).date).std().median()
+        if len(target_exaa) > 1 and past_std > 0:
+            residual_offsets = residual_offsets * (target_exaa.std() / past_std) ** config.quantile_exaa_std_power
 
     return quantile_forecast(point, residual_offsets, config.quantiles)
 
