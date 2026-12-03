@@ -16,14 +16,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   second day from 1 Oct 2025 to 25 Nov 2026 (211 days, with the weekend and
   holiday rules): daily RMSE 14.67 -> 14.41 EUR/MWh, better on 65 % of the days.
   The forecast run takes about 1.5 minutes longer.
-  Model version 0.4.0.
+  Model version 0.5.0.
 - Day-ahead price forecast: the quantile offsets (quantiles of SDAC - EXAA of
   the past 56 days) are scaled with the square root of the target day's EXAA
   intraday standard deviation relative to the median of those days
   (`quantile_exaa_std_power`). Backtest every second day 1 Oct 2025 - 25 Nov
   2026 (211 days): mean pinball loss of the five Arena quantiles 3.418 ->
   3.362, better on 64 % of the days. Model version 0.4.0.
-
 - Day-ahead price forecast: days after an EXAA holiday (no auction on 1 Jan,
   Good Friday, Easter Monday, 1 May, Ascension, Whit Monday, 26 Oct and 24,
   25, 26 and 31 Dec, read from the EXAA publication times at ENTSO-E) are

@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.4.0"
+MODEL_VERSION = "0.5.0"
 
 
 @dataclass(frozen=True)
