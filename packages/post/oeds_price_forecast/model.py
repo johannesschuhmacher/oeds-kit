@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.3.0"
+MODEL_VERSION = "0.4.0"
 
 
 @dataclass(frozen=True)
@@ -46,6 +46,14 @@ class PriceForecastConfig:
     stale_spread_weight: float = 0.5
     # Days of SDAC - EXAA differences behind the quantile offsets.
     residual_days: int = 56
+    # The offsets are multiplied by (EXAA std of the target day / median daily EXAA std
+    # of those days) ** power: SDAC - EXAA grows with the intraday spread of the EXAA,
+    # which is known at forecast time. Backtest every second day from 1 Oct 2025 to
+    # 25 Nov 2026 (211 days), mean pinball loss of the 5 Arena quantiles 3.418 -> 3.362,
+    # better on 64 % of the days, Diebold-Mariano p < 0.001 (power 1: 3.377). On
+    # 3 Dec 2026 (EXAA std 5 times the usual) the factor would have been 2.3. 0 turns
+    # the scaling off.
+    quantile_exaa_std_power: float = 0.5
     frequency: str = "15min"
     # 0.025 and 0.975 are needed for the Energy Arena quantile challenge.
     quantiles: tuple[float, ...] = (0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)
