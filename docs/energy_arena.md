@@ -39,6 +39,14 @@ and `exaa_weight`). In a backtest from 1 October to 10 November 2026 this
 lowered the mean daily RMSE from 18.4 (LEAR on 56 days, used until November
 2026) to 17.0 EUR/MWh and the WIS from 9.0 to 8.2; EXAA alone had 18.8.
 
+The LEAR forecast itself is the mean of four LEAR fits on the past 56, 112,
+182 and 364 days (`short_train_days`). The short fits occasionally explode in
+single quarter-hours, so a quarter-hour more than 100 EUR/MWh away from the
+364-day fit takes the 364-day value (`window_guard_eur_mwh`). On every second
+day from 1 October 2025 to 25 November 2026 (211 days) this lowered the daily
+RMSE of the submitted forecast from 14.67 to 14.41 EUR/MWh, better on 65 % of
+the days.
+
 Sundays and Mondays are the exception (`stale_exaa_weight`,
 `stale_spread_weight`). The EXAA trades on working days only, so their EXAA
 comes from Friday's auction, two and three days ahead, and missed most: on
@@ -53,6 +61,12 @@ to 21.31 EUR/MWh (90 each). Days after an EXAA holiday (`exaa_auction_day`:
 EUR/MWh on 14 days. Wider quantiles on these days scored worse. The quantiles are the point forecast shifted by quantiles of the SDAC - EXAA
 differences of the past 56 days, not an error model of the forecast; offsets
 from the forecast's own past errors or per hour of day did not score better.
+The offsets are scaled with the square root of the target day's EXAA
+intraday standard deviation relative to the median of the past 56 days
+(`quantile_exaa_std_power`): SDAC - EXAA is larger on days with a wide EXAA
+profile. From 1 October 2025 to 25 November 2026 (every second day, 211 days)
+this lowered the mean pinball loss of the five Arena quantiles from 3.42 to
+3.36, better on 64 % of the days.
 
 Weather covariates (temperature, wind speed at 80 m and shortwave radiation,
 German averages from `open_meteo`) enter only once the crawler's kept daily

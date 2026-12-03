@@ -167,7 +167,15 @@ def _quantiles_from_residual_proxy(
     if residuals.empty:
         residual_offsets = pd.Series(0.0, index=list(config.quantiles))
     else:
-        residual_offsets = residuals.tail(config.residual_days * 96).quantile(list(config.quantiles))
+        recent = residuals.tail(config.residual_days * 96)
+        residual_offsets = recent.quantile(list(config.quantiles))
+        # Widen or narrow the offsets with the intraday spread of the target day's EXAA,
+        # relative to the past days, see PriceForecastConfig.quantile_exaa_std_power.
+        target_exaa = exaa_clean.reindex(pd.DatetimeIndex(point["delivery_start_utc"])).dropna()
+        past_exaa = exaa_clean.reindex(recent.index).dropna()
+        past_std = past_exaa.groupby(past_exaa.index.tz_convert(BERLIN_TZ).date).std().median()
+        if len(target_exaa) > 1 and past_std > 0:
+            residual_offsets = residual_offsets * (target_exaa.std() / past_std) ** config.quantile_exaa_std_power
 
     return quantile_forecast(point, residual_offsets, config.quantiles)
 
@@ -256,15 +264,21 @@ def forecast_day_upstream(
             f"Insufficient upstream LEAR training days: {len(train_rows)} < {max(7, config.min_training_rows // 96)}."
         )
 
-    forecast_df, _, _, _, _ = modules.lear.rolling_point_forecast(
-        X=X,
-        Y=Y,
-        forecast_days=forecast_day_index,
-        train_days=config.train_days,
-        lars_start_date=pd.Timestamp("2100-01-01", tz=BERLIN_TZ),
-    )
-    if forecast_df.empty:
-        raise ValueError("Upstream LEAR did not return forecast rows.")
+    # Mean of LEAR fits over several training windows (`train_days` and the shorter
+    # `short_train_days`), see PriceForecastConfig.
+    windows = sorted({days for days in config.short_train_days if days < config.train_days} | {config.train_days})
+    forecasts = []
+    for days in windows:
+        forecast_df, _, _, _, _ = modules.lear.rolling_point_forecast(
+            X=X,
+            Y=Y,
+            forecast_days=forecast_day_index,
+            train_days=days,
+            lars_start_date=pd.Timestamp("2100-01-01", tz=BERLIN_TZ),
+        )
+        if forecast_df.empty:
+            raise ValueError(f"Upstream LEAR ({days} training days) did not return forecast rows.")
+        forecasts.append(forecast_df["y_pred"].to_numpy(dtype=float))
 
     # LEAR returns 96 values per local wall-clock MTU (4 * hour + minute // 15; the
     # upstream feature pivots average the repeated hour and interpolate the skipped
@@ -279,7 +293,10 @@ def forecast_day_upstream(
         inclusive="left",
     )
     mtu = delivery_local.hour * 4 + delivery_local.minute // 15
-    y_pred = forecast_df["y_pred"].to_numpy(dtype=float)[mtu]
+    # `windows` is sorted, so the last fit is the `train_days` one.
+    fits = np.array(forecasts)
+    fits = np.where(np.abs(fits - fits[-1]) <= config.window_guard_eur_mwh, fits, fits[-1])
+    y_pred = fits.mean(axis=0)[mtu]
     y_true = forecast_df["y_true"].to_numpy(dtype=float)[mtu]
     index_utc = delivery_local.tz_convert("UTC")
     # Mean with the EXAA price of the target day; quarter-hours without EXAA keep LEAR.

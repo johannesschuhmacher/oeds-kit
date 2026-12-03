@@ -40,6 +40,24 @@ class PriceForecastModelTest(unittest.TestCase):
         self.assertIn("exaa_d0_mtu_00", result.feature_columns)
         self.assertIn("load_d0_mtu_00", result.feature_columns)
 
+    def test_quantile_offsets_scale_with_target_day_exaa_spread(self) -> None:
+        target_date = pd.Timestamp("2026-05-19").date()
+        price, exaa, covariates = generate_self_test_series(days=35, end_date=target_date)
+        day_start = pd.Timestamp(target_date).tz_localize("Europe/Berlin").tz_convert("UTC")
+        price = price[price.index < day_start]
+        config = PriceForecastConfig(train_days=14, quantile_exaa_std_power=0.5)
+
+        def offsets(exaa_series):
+            result = forecast_day_upstream(price, exaa_series, covariates, target_date, config)
+            q = result.quantile_forecast.pivot(index="delivery_start_utc", columns="quantile", values="value_eur_mwh")
+            return q.sub(result.point_forecast.set_index("delivery_start_utc")["value_eur_mwh"], axis=0).iloc[0]
+
+        # Four times the EXAA spread on the target day, past days unchanged: offsets x 2.
+        day = exaa.index >= day_start
+        wide = exaa.copy()
+        wide[day] = exaa[day].mean() + 4 * (exaa[day] - exaa[day].mean())
+        np.testing.assert_allclose(offsets(wide), 2 * offsets(exaa))
+
     def test_point_forecast_is_mean_of_lear_and_exaa(self) -> None:
         # Tuesday: exaa_weight. Monday (EXAA from Friday): stale_exaa_weight plus the shift.
         for day, weight in (("2026-05-19", 0.5), ("2026-05-18", 0.2)):
@@ -57,6 +75,25 @@ class PriceForecastModelTest(unittest.TestCase):
                 np.testing.assert_allclose(
                     mixed["value_eur_mwh"], (1 - weight) * lear["value_eur_mwh"] + weight * exaa_day + shift
                 )
+
+    def test_lear_is_mean_over_training_windows(self) -> None:
+        target_date = pd.Timestamp("2026-05-19").date()
+        price, exaa, covariates = generate_self_test_series(days=42, end_date=target_date)
+        lear = dict(exaa_weight=0.0, stale_exaa_weight=0.0, stale_spread_weight=0.0)
+
+        def point(**kwargs):
+            config = PriceForecastConfig(**lear, **kwargs)
+            return forecast_day_upstream(price, exaa, covariates, target_date, config).point_forecast["value_eur_mwh"]
+
+        np.testing.assert_allclose(
+            point(train_days=21, short_train_days=(14,)),
+            (point(train_days=21, short_train_days=()) + point(train_days=14, short_train_days=())) / 2,
+        )
+        # A guard of 0 replaces every quarter-hour of the short fit by the long one.
+        np.testing.assert_allclose(
+            point(train_days=21, short_train_days=(14,), window_guard_eur_mwh=0.0),
+            point(train_days=21, short_train_days=()),
+        )
 
     def test_forecast_day_covers_local_day_on_clock_changes(self) -> None:
         # LEAR alone: the EXAA mean would give the two 02:xx hours their own values
