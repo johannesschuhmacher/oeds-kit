@@ -558,7 +558,8 @@ class EpexSpotCrawler(KitCrawler):
         if self.sftp is None:
             raise RuntimeError("SFTP connection is not open.")
 
-        entries = self.sftp.listdir_attr(remote_dir)
+        # The server sometimes answers "Path not found" for an existing folder.
+        entries = self._with_reconnect(lambda: self.sftp.listdir_attr(remote_dir), remote_dir, 3)
         files = [entry for entry in entries if not stat.S_ISDIR(entry.st_mode)]
         return sorted(files, key=lambda entry: entry.filename)
 
