@@ -220,6 +220,10 @@ epex_spot:
   include_intraday_auctions: true
   include_day_ahead_auction: true
   include_continuous_trades: true
+  include_day_ahead_indices: true
+  include_auction_curves: true
+  include_auction_block_bids: true
+  include_history: false
 netztransparenz:
   enable: false
   schema_name: netztransparenz

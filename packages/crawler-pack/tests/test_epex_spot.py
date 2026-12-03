@@ -65,3 +65,58 @@ def test_publication_time_in_repeated_hour_does_not_fail():
     assert EpexSpotCrawler._publication_time_from_header("# Published 25/10/2026 03:30:00 AM") == pd.Timestamp(
         "2026-10-25 02:30", tz="UTC"
     )
+
+
+def test_hourly_auction_file_handles_the_repeated_hour_and_extra_values():
+    # Old price files have unnamed block averages after the last header column.
+    payload = (b"# 27/10/2018 12:50:00 PM : Prices - EPEX Spot market auction - Germany/Austria\n"
+               b"Delivery day,Hour 1,Hour 2,Hour 3A,Hour 3B,Hour 4,Maximum\n"
+               b"28/10/2018,10,20,30,31,40,40,99.5,98.5\n")
+    crawler = object.__new__(EpexSpotCrawler)
+
+    rows = crawler._parse_auction_file(payload, "auction_spot_prices_germany_austria_2018.csv", "DA")
+
+    assert rows.time_label.tolist() == ["Hour 1", "Hour 2", "Hour 3A", "Hour 3B", "Hour 4"]
+    assert rows.value.tolist() == [10, 20, 30, 31, 40]
+    assert rows.delivery_start_utc.tolist() == pd.date_range("2018-10-27 22:00", periods=5, freq="h", tz="UTC").tolist()
+    assert (rows.delivery_end_utc - rows.delivery_start_utc).eq(pd.Timedelta(hours=1)).all()
+    assert set(rows.market_area) == {"DE-AT"} and set(rows.metric) == {"price"}
+
+
+def test_old_intraday_products_map_to_utc_periods():
+    day = pd.Series(pd.to_datetime(["2018-10-28", "2018-01-01", "2018-01-01"]))
+    codes = pd.Series(["3Bqh2", "24hh2", "3"])
+
+    start, end = EpexSpotCrawler._code_periods(day, codes)
+
+    assert start.tolist() == [pd.Timestamp("2018-10-28 01:15", tz="UTC"), pd.Timestamp("2018-01-01 22:30", tz="UTC"),
+                              pd.Timestamp("2018-01-01 01:00", tz="UTC")]
+    assert (end - start).tolist() == [pd.Timedelta(minutes=15), pd.Timedelta(minutes=30), pd.Timedelta(hours=1)]
+
+
+def test_half_hourly_block_bids_without_block_id():
+    payload = (b"# 03.12.2026 Daily Manual Auction Block Bids\n"
+               b"# Data type(ST);Delivery Date;Currency;Creation Time;Creation date\n"
+               b"# Data type(BB);Execution;Limit Price;Volume H01 Q1;Volume H01 Q2;Volume H02 Q1;Volume H02 Q2\n"
+               b"ST;03.12.2026;EUR;13:31:21;02.12.2026\n"
+               b"BB;Y;50.5;0;-10;-10;0\n"
+               b"AL;5\n")
+    crawler = object.__new__(EpexSpotCrawler)
+
+    rows = crawler._parse_block_bids(payload, "all_exchanges_bbof_30_germany_luxembourg_20261203.csv", "DA")
+
+    assert rows.block_id.tolist() == ["#1", "#1"]
+    assert rows.time_label.tolist() == ["H01 Q2", "H02 Q1"]
+    assert rows.delivery_start_utc.tolist() == [pd.Timestamp("2026-12-02 23:30", tz="UTC"),
+                                                pd.Timestamp("2026-12-03 00:00", tz="UTC")]
+    assert (rows.delivery_end_utc - rows.delivery_start_utc).eq(pd.Timedelta(minutes=30)).all()
+    assert rows.limit_price.tolist() == [50.5, 50.5] and set(rows.currency) == {"EUR"}
+
+
+def test_xlsx_is_read_only_for_periods_without_csv():
+    names = ["intraday_results_germany_2010.xlsx", "intraday_results_germany_2011.xlsx",
+             "intraday_results_hours_germany_2011.csv", "trades_2018-01-01.csv", "trades_2018-01-01.xlsx"]
+
+    assert EpexSpotCrawler._without_xlsx_duplicates(names) == [
+        "intraday_results_germany_2010.xlsx", "intraday_results_hours_germany_2011.csv", "trades_2018-01-01.csv",
+    ]
