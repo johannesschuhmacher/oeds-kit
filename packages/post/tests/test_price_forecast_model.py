@@ -60,7 +60,7 @@ class PriceForecastModelTest(unittest.TestCase):
 
     def test_point_forecast_is_mean_of_lear_and_exaa(self) -> None:
         # Tuesday: exaa_weight. Monday (EXAA from Friday): stale_exaa_weight plus the shift.
-        for day, weight in (("2026-05-19", 0.5), ("2026-05-18", 0.2)):
+        for day, weight in (("2026-05-19", 0.7), ("2026-05-18", 0.2)):
             with self.subTest(day=day):
                 target_date = pd.Timestamp(day).date()
                 price, exaa, covariates = generate_self_test_series(days=35, end_date=target_date)
