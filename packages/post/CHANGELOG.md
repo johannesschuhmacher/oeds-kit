@@ -8,6 +8,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- Day-ahead price forecast: on days with fresh EXAA the hourly level takes
+  0.7 instead of 0.5 EXAA (`exaa_weight`; with `exaa_hourly` it weights the
+  hourly level only). Backtest since 1 Oct 2025 (211 days): daily RMSE
+  14.27 -> 14.22 EUR/MWh; every second day from Dec 2023 to Nov 2026 on
+  hourly means (546 days): 11.55 -> 11.46, better in every year. Model
+  version 0.7.0.
+- Day-ahead price forecast: the EXAA enters the mean with its hourly means;
+  within the hour the quarter-hours follow LEAR's own shape (`exaa_hourly`).
+  The EXAA's quarter-hour profile misses more often than LEAR's. Backtest
+  every second day from 1 Oct 2025 to 25 Nov 2026 (211 days): daily RMSE
+  14.41 -> 14.27 EUR/MWh, better on 57 % of the days. Model version 0.6.0.
 - Day-ahead price forecast: LEAR is fitted on 56, 112, 182 and 364 training days
   (`short_train_days` below `train_days`), and the forecast takes the mean of the
   four fits before the EXAA weights. A quarter-hour of a short fit more than
