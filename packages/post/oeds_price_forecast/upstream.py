@@ -301,9 +301,14 @@ def forecast_day_upstream(
     index_utc = delivery_local.tz_convert("UTC")
     # Mean with the EXAA price of the target day; quarter-hours without EXAA keep LEAR.
     exaa_day = _as_utc_series(exaa, "exaa").reindex(index_utc).to_numpy(dtype=float)
+    exaa_missing = np.isnan(exaa_day)
+    if config.exaa_hourly:
+        # EXAA hourly mean + LEAR's deviation from its own hourly mean (see PriceForecastConfig).
+        hourly_mean = lambda values: pd.Series(values).groupby(index_utc.floor("h")).transform("mean").to_numpy()
+        exaa_day = hourly_mean(exaa_day) + y_pred - hourly_mean(y_pred)
     stale = variant in {"exaa", "exaa_only"} and exaa_is_stale(target_date)
     weight = config.stale_exaa_weight if stale else config.exaa_weight
-    y_pred = np.where(np.isnan(exaa_day), y_pred, (1 - weight) * y_pred + weight * exaa_day)
+    y_pred = np.where(exaa_missing, y_pred, (1 - weight) * y_pred + weight * exaa_day)
     if stale:
         y_pred = y_pred + stale_exaa_shift(price, exaa, target_date, config)
     point = pd.DataFrame(

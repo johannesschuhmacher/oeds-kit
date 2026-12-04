@@ -47,6 +47,12 @@ day from 1 October 2025 to 25 November 2026 (211 days) this lowered the daily
 RMSE of the submitted forecast from 14.67 to 14.41 EUR/MWh, better on 65 % of
 the days.
 
+The EXAA enters this mean with its hourly means only (`exaa_hourly`); within
+the hour the quarter-hours follow LEAR's own shape. Our gain over the EXAA
+lies mostly in the quarter-hour shape, and the EXAA's profile within the hour
+misses more often than LEAR's. Same backtest: 14.41 -> 14.27 EUR/MWh, better
+on 57 % of the days.
+
 Sundays and Mondays are the exception (`stale_exaa_weight`,
 `stale_spread_weight`). The EXAA trades on working days only, so their EXAA
 comes from Friday's auction, two and three days ahead, and missed most: on

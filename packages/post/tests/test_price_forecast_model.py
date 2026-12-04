@@ -70,10 +70,21 @@ class PriceForecastModelTest(unittest.TestCase):
                 lear = forecast_day_upstream(price, exaa, covariates, target_date, lear_only).point_forecast
                 mixed = forecast_day_upstream(price, exaa, covariates, target_date, config).point_forecast
 
-                exaa_day = exaa.reindex(pd.DatetimeIndex(mixed["delivery_start_utc"])).to_numpy()
+                index = pd.DatetimeIndex(mixed["delivery_start_utc"])
+                exaa_day = exaa.reindex(index)
+                lear = lear.set_index(index)["value_eur_mwh"]
+                # The EXAA enters with its hourly mean, within the hour LEAR's shape.
+                hourly = lambda s: s.groupby(s.index.floor("h")).transform("mean")
+                exaa_used = hourly(exaa_day) + lear - hourly(lear)
                 shift = stale_exaa_shift(price, exaa, target_date, config)
                 np.testing.assert_allclose(
-                    mixed["value_eur_mwh"], (1 - weight) * lear["value_eur_mwh"] + weight * exaa_day + shift
+                    mixed["value_eur_mwh"], (1 - weight) * lear + weight * exaa_used + shift
+                )
+                quarter_hourly = forecast_day_upstream(
+                    price, exaa, covariates, target_date, PriceForecastConfig(train_days=14, exaa_hourly=False)
+                ).point_forecast
+                np.testing.assert_allclose(
+                    quarter_hourly["value_eur_mwh"], (1 - weight) * lear + weight * exaa_day + shift
                 )
 
     def test_lear_is_mean_over_training_windows(self) -> None:

@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.5.0"
+MODEL_VERSION = "0.6.0"
 
 
 @dataclass(frozen=True)
@@ -43,6 +43,12 @@ class PriceForecastConfig:
     short_train_days: tuple[int, ...] = (56, 112, 182)
     window_guard_eur_mwh: float = 100.0
     exaa_weight: float = 0.5
+    # The EXAA enters the mean with its hourly means only; within the hour the
+    # quarter-hours follow LEAR (the EXAA's quarter-hour profile misses more often
+    # than LEAR's). Backtest every second day from 1 Oct 2025 to 25 Nov 2026 (211
+    # days, with the window ensemble and the EXAA weights): daily RMSE 14.41 -> 14.27
+    # EUR/MWh, better on 57 % of the days, p = 0.02; worst day +3.7.
+    exaa_hourly: bool = True
     # Days after a day without EXAA auction (Sundays, Mondays, days after EXAA
     # holidays, see `upstream.exaa_auction_day`) get their EXAA from an earlier
     # auction, two or more days ahead. On these days the forecast takes
