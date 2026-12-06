@@ -10,7 +10,7 @@ SQL views of the Energy Radar team project.
 
 | File                             | Content |
 |----------------------------------| --- |
-| `lng_import_utilisation/gas.sql` | gas indicators |
+| `sql/lng_import_utilisation.sql` | `radar.v_lng_utilisation`: LNG terminal utilisation from GIE ALSI (`radar_gie.daily_inventory`) |
 
 Apply a file to the database on the VM:
 
