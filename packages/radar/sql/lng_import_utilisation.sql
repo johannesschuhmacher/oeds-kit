@@ -8,7 +8,8 @@
 -- Source: GIE ALSI in radar_gie. The free capacity feeds the LNG replacement scenario (#89).
 -- Change db path //TODO
 
-CREATE OR REPLACE VIEW radar_gie.v_lng_utilisation AS
+CREATE SCHEMA IF NOT EXISTS radar;
+CREATE OR REPLACE VIEW radar.v_lng_utilisation AS
 SELECT
     scope AS area,
     gas_day_start AS gas_day,
