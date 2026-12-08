@@ -96,6 +96,36 @@ entsoe_files:
       - UnavailabilityOfProductionAndGenerationUnits_15.1.A_B_C_D
       - InstalledGenerationCapacityPerProductionUnit_14.1.B
       - ActualGenerationOutputPerGenerationUnit_16.1.A
+    # The other data items: once a day, the files of the last two months.
+    other_items_daily:
+      enable: false
+      schedule: 45 3 * * *
+      mode: fms_package_refresh
+      fms_package_window_months: 2
+      fms_package_write_mode: full_upsert
+      run_post_scripts: false
+      target_data_items:
+      - CommercialSchedules_12.1.F
+      - CommercialSchedulesNetPositions_12.1.F
+      - ImplicitAllocationsNetPositions_12.1.E
+      - TotalCapacityAlreadyAllocated_12.1.C
+      - TotalCapacityNominated_12.1.B
+      - UseOfTransferCapacity_12.1.A
+      - TotalLoadForecast_6.1.C_D_E
+      - ImbalancePrices_17.1.G
+      - TotalImbalanceVolumes_17.1.H
+      - RedispatchingInternal_13.1.A
+      - RedispatchingCrossBorder_13.1.A
+      - Countertrading_13.1.B
+      - CostsOfCongestionManagement_13.1.C
+      - UnavailabilityOfConsumptionUnits_7.1.A_B
+      - UnavailabilityInTheTransmissionGrid_10.1.A_B
+      - UnavailabilityOfOffshoreGrid_10.1.C
+      - AggregatedFillingRateOfWaterReservoirsAndHydroStoragePlants_16.1.D
+      - ExpansionAndDismantlingProjects_9.1
+      - YearAheadForecastMargin_8.1
+      - ProductionAndGenerationUnits
+      - TransmissionAssets
     # Run once by hand (oeds-crawl entsoe_files --job initial_unit_data) before
     # enabling the jobs above: it loads the history from default_start_date.
     # Once a table exists, runs only load recent files. The availability map
