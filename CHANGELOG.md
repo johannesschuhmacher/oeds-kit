@@ -11,6 +11,10 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- `entsoe_files` has a new job `other_items_daily` for the 21 data items that
+  no job covered, among them `CommercialSchedules` and
+  `ImplicitAllocationsNetPositions`. These tables were loaded once and then
+  kept that state (intern: German schedules ended on 14 Nov 2026).
 - `entsoe_api` now retries HTTP 5xx and 599 answers of the ENTSO-E Web API
   with backoff. entsoe-py only retried broken connections, so one 599 for the
   Austrian load forecast failed the whole `load_forecast_versions` run
