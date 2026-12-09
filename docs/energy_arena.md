@@ -77,6 +77,19 @@ profile. From 1 October 2025 to 25 November 2026 (every second day, 211 days)
 this lowered the mean pinball loss of the five Arena quantiles from 3.42 to
 3.36, better on 64 % of the days.
 
+These residual quantiles take half of the submitted quantiles. The other half
+comes from gradient boosting (`boosted_quantile_weight`): one scikit-learn
+model per quantile (quantile loss) learns SDAC - EXAA of each hour from the
+EXAA of the target day (level, daily mean, spread, ramps), the load forecast,
+SDAC - EXAA of the days before, hour, weekday, season and stale EXAA, trained
+on the last 364 days. The boosted quantile is the EXAA hourly mean plus the
+predicted quantile, with the point forecast's quarter-hour shape. From
+1 October 2025 to 25 November 2026 (every second day, 211 days, monthly
+refits) the mean pinball loss of the five Arena quantiles went from 3.288 to
+3.153, better on 79 % of the days; alone the boosted quantiles were too narrow
+(the 95 % band held 90 % of the hours). Weather forecasts and the intraday
+prices of the day before as further inputs did not help.
+
 Weather covariates (temperature, wind speed at 80 m and shortwave radiation,
 German averages from `open_meteo`) enter only once the crawler's kept daily
 runs cover the whole training window, with 364 days from about November 2027

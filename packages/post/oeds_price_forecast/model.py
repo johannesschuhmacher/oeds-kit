@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.7.0"
+MODEL_VERSION = "0.8.0"
 
 
 @dataclass(frozen=True)
@@ -75,6 +75,17 @@ class PriceForecastConfig:
     # 3 Dec 2026 (EXAA std 5 times the usual) the factor would have been 2.3. 0 turns
     # the scaling off.
     quantile_exaa_std_power: float = 0.5
+    # The quantiles are the mean of these residual quantiles and quantiles from gradient
+    # boosting on SDAC - EXAA (`upstream._boosted_quantiles`), with this weight on the
+    # boosted ones; 0 turns them off. Backtest with monthly refits (EXAA level as in
+    # 0.7.0), mean pinball loss of the 5 Arena quantiles: every second day from 1 Oct
+    # 2025 to 25 Nov 2026 (211 days, quarter-hours) 3.288 -> 3.153, better on 79 % of
+    # the days, p < 0.001; Sep 2024 - Nov 2026 (408 days, hourly means) 2.850 -> 2.692.
+    # The boosted quantiles alone are too narrow (95 % band hit 90 % of the hours).
+    # Weather and intraday prices as further inputs changed nothing; 730 instead of
+    # 364 training days 3.138.
+    boosted_quantile_weight: float = 0.5
+    boosted_quantile_days: int = 364
     frequency: str = "15min"
     # 0.025 and 0.975 are needed for the Energy Arena quantile challenge.
     quantiles: tuple[float, ...] = (0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)

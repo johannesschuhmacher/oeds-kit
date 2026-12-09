@@ -8,6 +8,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- Day-ahead price forecast: the quantiles are the mean of the residual
+  quantiles and quantiles from gradient boosting on SDAC - EXAA (one
+  scikit-learn model per quantile, quantile loss, trained on the last 364
+  days; inputs EXAA, load forecast, SDAC - EXAA of the days before, calendar).
+  `boosted_quantile_weight` = 0.5, 0 turns them off. Backtest every second day
+  from 1 Oct 2025 to 25 Nov 2026 (211 days): mean pinball loss of the five
+  Arena quantiles 3.288 -> 3.153, better on 79 % of the days. The point
+  forecast is unchanged. Model version 0.8.0.
+
 - Day-ahead price forecast: on days with fresh EXAA the hourly level takes
   0.7 instead of 0.5 EXAA (`exaa_weight`; with `exaa_hourly` it weights the
   hourly level only). Backtest since 1 Oct 2025 (211 days): daily RMSE
