@@ -52,7 +52,6 @@ FMS_ACTIVE_DATA_ITEMS = (
     ("DayAheadAggregatedGeneration_14.1.C", "DayAheadAggregatedGeneration"),
     ("GenerationForecastsForWindAndSolar_14.1.D", "GenerationForecastsForWindAndSolar"),
     ("EnergyPrices_12.1.D", "EnergyPrices"),
-    ("ExpansionAndDismantlingProjects_9.1", "ExpansionAndDismantlingProjects"),
     ("ForecastedTransferCapacities_11.1", "ForecastedTransferCapacities"),
     ("InstalledGenerationCapacityPerProductionUnit_14.1.B", "InstalledGenerationCapacityPerProductionUnit"),
     ("InstalledGenerationCapacityAggregated_14.1.A", "InstalledGenerationCapacityAggregated"),
@@ -90,13 +89,11 @@ FMS_UNFILTERED_DATE_DATA_ITEMS = {
     *FMS_SINGLE_FILE_DATA_ITEMS,
     "AggregatedFillingRateOfWaterReservoirsAndHydroStoragePlants_16.1.D",
     "CostsOfCongestionManagement_13.1.C",
-    "ExpansionAndDismantlingProjects_9.1",
 }
 
 FMS_ANNUAL_FILE_DATA_ITEMS = {
     "AggregatedFillingRateOfWaterReservoirsAndHydroStoragePlants_16.1.D",
     "CostsOfCongestionManagement_13.1.C",
-    "ExpansionAndDismantlingProjects_9.1",
 }
 
 FMS_OUTAGE_DATA_ITEMS = {
