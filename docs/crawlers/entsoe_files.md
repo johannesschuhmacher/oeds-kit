@@ -34,7 +34,7 @@ At run time the crawler uses the newest File Library folder of the item
 | `TotalLoadForecast` | 6.1.C_D_E: `MinimumLoadForecast[MW]`, `MaximumLoadForecast[MW]` | `DateTime(UTC)`, `ResolutionCode`, `AreaDisplayName`, `AreaTypeCode`, `ContractType` |
 | `UnavailabilityOfConsumptionUnits` | 7.1.A_B: planned, actual and total unavailable capacity `[MW]` | `DateTime(UTC)`, `ResolutionCode`, `AreaDisplayName`, `AreaTypeCode` |
 | `YearAheadForecastMargin` | 8.1: `ForecastMargin[MW]` | `Year`, `ResolutionCode`, `AreaDisplayName`, `AreaTypeCode` |
-| `ExpansionAndDismantlingProjects` | 9.1: grid projects, `NewNTC[MW]` | `DateTime(UTC)`, `OutAreaDisplayName`, `InAreaDisplayName`, `ProjectType`, `AssetCode`, `EstimatedCompletionDate` |
+| `ExpansionAndDismantlingProjects` | 9.1: grid projects, `NewNTC[MW]`. No longer loaded: in late 2026 ENTSO-E replaced the extract by PDF reports (`ExpansionAndDismantlingProjectsReport_9.1`) | `DateTime(UTC)`, `OutAreaDisplayName`, `InAreaDisplayName`, `ProjectType`, `AssetCode`, `EstimatedCompletionDate` |
 | `UnavailabilityInTheTransmissionGrid` | 10.1.A_B: outage events, `NewNTC[MW]` | `InstanceCode`, `Version`, `StartOutage(UTC)`, `EndOutage(UTC)`, `StartTimeSeries(UTC)`, `EndTimeSeries(UTC)`, `OutAreaCode`, `InAreaCode`, `Status`, `Type` |
 | `UnavailabilityOfOffshoreGrid` | 10.1.C: outage events, `WindPowerFedIn[MW]`, `InstalledWindPowerGenerationCapacity[MW]` | `InstanceCode`, `Version`, `StartOutage(UTC)`, `EndOutage(UTC)`, `StartTimeSeries(UTC)`, `EndTimeSeries(UTC)`, `AssetCode`, `Status` |
 | `ForecastedTransferCapacities` | 11.1: `ForecastTransferCapacity[MW]` per border | `DateTime(UTC)`, `ResolutionCode`, `OutAreaDisplayName`, `InAreaDisplayName`, `ContractType` |
@@ -147,7 +147,6 @@ entsoe_files:
       - UnavailabilityInTheTransmissionGrid_10.1.A_B
       - UnavailabilityOfOffshoreGrid_10.1.C
       - AggregatedFillingRateOfWaterReservoirsAndHydroStoragePlants_16.1.D
-      - ExpansionAndDismantlingProjects_9.1
       - YearAheadForecastMargin_8.1
       - ProductionAndGenerationUnits
       - TransmissionAssets
@@ -214,7 +213,7 @@ Jobs (only the named jobs are scheduled):
   of the same items plus the two installed-capacity items, to pick up
   revisions.
 - `other_items_daily`: 03:45 every day, the files of the current and the
-  previous month of the other 21 items (cross-border schedules and
+  previous month of the other 20 items (cross-border schedules and
   capacities, balancing, redispatch, outages of consumption units and grid,
   master data). Without it these tables keep the state of their first load.
 - `initial_unit_data`: run once by hand. It has no package window, so it loads
