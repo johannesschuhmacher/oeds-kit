@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Frederik Eickenbusch
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Lokale Grafana gegen die Datenbank der VM (über SSH-Tunnel).
+# Name und uid wie in deploy/data/provisioning/grafana/datasources/datasource.yml,
+# damit die Dashboards ihre Datenquelle finden. Werte kommen aus der .env.
+apiVersion: 1
+datasources:
+- name: OPENDATA
+  uid: P6EAA63344BCC9F38
+  type: postgres
+  url: host.docker.internal:$OEDS_DB_PORT
+  user: $OEDS_DB_USER
+  secureJsonData:
+    password: $OEDS_DB_PASSWORD
+  jsonData:
+    database: $OEDS_DB_NAME
+    sslmode: "disable"
+    timescaledb: true
+  isDefault: true
