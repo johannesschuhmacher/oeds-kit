@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from oeds_price_forecast.model import PriceForecastConfig, generate_self_test_series
 from oeds_price_forecast.upstream import (
+    _boosted_quantiles,
     backtest_forecast_upstream,
     exaa_auction_day,
     exaa_is_stale,
@@ -45,7 +46,7 @@ class PriceForecastModelTest(unittest.TestCase):
         price, exaa, covariates = generate_self_test_series(days=35, end_date=target_date)
         day_start = pd.Timestamp(target_date).tz_localize("Europe/Berlin").tz_convert("UTC")
         price = price[price.index < day_start]
-        config = PriceForecastConfig(train_days=14, quantile_exaa_std_power=0.5)
+        config = PriceForecastConfig(train_days=14, quantile_exaa_std_power=0.5, boosted_quantile_weight=0.0)
 
         def offsets(exaa_series):
             result = forecast_day_upstream(price, exaa_series, covariates, target_date, config)
@@ -57,6 +58,28 @@ class PriceForecastModelTest(unittest.TestCase):
         wide = exaa.copy()
         wide[day] = exaa[day].mean() + 4 * (exaa[day] - exaa[day].mean())
         np.testing.assert_allclose(offsets(wide), 2 * offsets(exaa))
+
+    def test_quantiles_mix_residual_and_boosted_quantiles(self) -> None:
+        target_date = pd.Timestamp("2026-05-19").date()
+        price, exaa, covariates = generate_self_test_series(days=80, end_date=target_date)
+        day_start = pd.Timestamp(target_date).tz_localize("Europe/Berlin").tz_convert("UTC")
+        price = price[price.index < day_start]
+        config = PriceForecastConfig(train_days=14)
+
+        def quantiles(weight):
+            config_weight = PriceForecastConfig(train_days=14, boosted_quantile_weight=weight)
+            result = forecast_day_upstream(price, exaa, covariates, target_date, config_weight)
+            return result.point_forecast, result.quantile_forecast["value_eur_mwh"].to_numpy().reshape(len(config.quantiles), -1)
+
+        point, residual = quantiles(0.0)
+        _, mixed = quantiles(0.5)
+        boosted = _boosted_quantiles(point, price, exaa, covariates, target_date, config)
+        self.assertEqual(boosted.shape, (len(config.quantiles), 96))
+        np.testing.assert_allclose(mixed, np.sort(0.5 * residual + 0.5 * boosted, axis=0))
+        self.assertTrue((np.diff(mixed, axis=0) >= 0).all())
+        # Too little history: residual quantiles only.
+        short = price[price.index >= day_start - pd.Timedelta(days=40)]
+        self.assertIsNone(_boosted_quantiles(point, short, exaa, covariates, target_date, config))
 
     def test_point_forecast_is_mean_of_lear_and_exaa(self) -> None:
         # Tuesday: exaa_weight. Monday (EXAA from Friday): stale_exaa_weight plus the shift.

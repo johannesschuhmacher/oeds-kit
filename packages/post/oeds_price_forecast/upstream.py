@@ -180,6 +180,101 @@ def _quantiles_from_residual_proxy(
     return quantile_forecast(point, residual_offsets, config.quantiles)
 
 
+def _boosted_quantiles(
+    point: pd.DataFrame,
+    price: pd.Series,
+    exaa: pd.Series | None,
+    covariates: pd.DataFrame | None,
+    target_date: date,
+    config: PriceForecastConfig,
+) -> np.ndarray | None:
+    """Quantiles from gradient boosting, shape (quantiles, quarter-hours of `point`).
+
+    One model per quantile (quantile loss) learns SDAC - EXAA of each hour from what
+    is known at forecast time: the EXAA of the day (level, daily mean, spread and
+    ramps), the load forecast, SDAC - EXAA of the days before, hour, weekday,
+    season and stale EXAA. Trained on the hours of the last
+    `boosted_quantile_days` days. The quarter-hour quantile is the EXAA hourly mean
+    plus the predicted quantile plus the point forecast's deviation from its own
+    hourly mean. None without EXAA for the target day or with fewer than 56
+    training days.
+    """
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    index_utc = pd.DatetimeIndex(point["delivery_start_utc"])
+    end = index_utc[-1].floor("h") + pd.Timedelta(hours=1)
+    # 8 more days for the lags of the first training day
+    hours = pd.date_range(end - pd.Timedelta(days=config.boosted_quantile_days + 10), end, freq="h", inclusive="left")
+
+    def hourly(series: pd.Series | None) -> pd.Series:
+        clean = _as_utc_series(series, "value")
+        if clean.empty:
+            return pd.Series(np.nan, index=hours)
+        return clean.groupby(clean.index.floor("h")).mean().reindex(hours)
+
+    load = covariates["load_mw"] if covariates is not None and "load_mw" in covariates.columns else None
+    sdac, ex, load = hourly(price), hourly(exaa), hourly(load)
+    local = hours.tz_convert(BERLIN_TZ)
+    day = pd.Series(local.tz_localize(None).normalize(), index=hours)
+    target = pd.Timestamp(target_date)
+    dev = sdac - ex
+    is_target = (day == target).to_numpy()
+    if ex[is_target].isna().any():
+        return None
+
+    X = pd.DataFrame(index=hours)
+    X["hour"] = local.hour
+    X["dow"] = local.dayofweek
+    X["doy_sin"] = np.sin(2 * np.pi * local.dayofyear / 365.25)
+    X["doy_cos"] = np.cos(2 * np.pi * local.dayofyear / 365.25)
+    X["stale"] = day.map({d: float(exaa_is_stale(d.date())) for d in day.unique()})
+    by_day = ex.groupby(day)
+    X["exaa"] = ex
+    for stat in ("mean", "std", "min", "max"):
+        X[f"exaa_{stat}"] = by_day.transform(stat)
+    X["exaa_rel"] = ex - X["exaa_mean"]
+    X["exaa_ramp_in"] = ex - ex.shift(1)
+    X["exaa_ramp_out"] = ex.shift(-1) - ex
+    X["load"] = load
+    X["load_rel"] = load - load.groupby(day).transform("mean")
+    X["load_d1"] = load - load.shift(24)
+    # `hours` is a complete hourly range, so shift(24) is the same UTC hour of the day before.
+    X["dev_d1_h"] = dev.shift(24)
+    daily_dev = dev.groupby(day).mean()
+    X["spread_d1"] = day.map(daily_dev.shift(1))
+    X["spread_d7"] = day.map(daily_dev.shift(1).rolling(7, min_periods=4).mean())
+    X["sdac_d1_mean"] = day.map(sdac.groupby(day).mean().shift(1))
+    X["exaa_minus_sdac_d1"] = X["exaa_mean"] - X["sdac_d1_mean"]
+
+    train = (dev.notna() & (day < target) & (day >= target - pd.Timedelta(days=config.boosted_quantile_days))).to_numpy()
+    if train.sum() < 56 * 24:
+        return None
+    predicted = np.sort(
+        [
+            HistGradientBoostingRegressor(
+                loss="quantile",
+                quantile=quantile,
+                max_iter=300,
+                learning_rate=0.03,
+                max_leaf_nodes=15,
+                min_samples_leaf=100,
+                random_state=0,
+            )
+            .fit(X[train], dev[train])
+            .predict(X[is_target])
+            for quantile in config.quantiles
+        ],
+        axis=0,
+    )
+    # Hourly values onto the quarter-hours, around the point forecast's quarter-hour shape.
+    target_hours = hours[is_target]
+    position = target_hours.get_indexer(index_utc.floor("h"))
+    level = (ex[is_target].to_numpy() + predicted)[:, position]
+    point_values = point["value_eur_mwh"].to_numpy(dtype=float)
+    shape = point_values - pd.Series(point_values).groupby(index_utc.floor("h")).transform("mean").to_numpy()
+    return level + shape
+
+
 def _easter_sunday(year: int) -> date:
     # Anonymous Gregorian algorithm (Meeus/Jones/Butcher).
     a, b, c = year % 19, year // 100, year % 100
@@ -322,6 +417,16 @@ def forecast_day_upstream(
     predicted = pd.Series(y_pred, index=index_utc)
     metrics = _metrics(actual, predicted)
     quantiles = _quantiles_from_residual_proxy(point, price, exaa, config)
+    boosted = (
+        _boosted_quantiles(point, price, exaa, covariates, target_date, config)
+        if config.boosted_quantile_weight > 0
+        else None
+    )
+    if boosted is not None:
+        # quantile_forecast stacks one block of len(point) rows per quantile, in order.
+        residual = quantiles["value_eur_mwh"].to_numpy(dtype=float).reshape(len(config.quantiles), len(point))
+        mixed = (1 - config.boosted_quantile_weight) * residual + config.boosted_quantile_weight * boosted
+        quantiles["value_eur_mwh"] = np.sort(mixed, axis=0).ravel()
     return ForecastResult(
         point_forecast=point,
         quantile_forecast=quantiles,
