@@ -21,13 +21,14 @@ constraint-dependencies = [
 ]
 
 [tool.uv.workspace]
-members = ["packages/crawler-pack", "packages/scheduler", "packages/post"]
+members = ["packages/crawler-pack", "packages/scheduler", "packages/post", "packages/radar"]
 
 [tool.uv.sources]
 oeds = { git = "https://github.com/johannesschuhmacher/oeds-core.git", rev = "9c240ae35615747aea2b6cfe5cf5286a2ed5e769" }
 oeds-crawler-pack = { workspace = true }
 oeds-scheduler-ui = { workspace = true }
 oeds-post-scripts = { workspace = true }
+oeds-radar = { workspace = true }
 
 [dependency-groups]
 dev = ["pytest"]

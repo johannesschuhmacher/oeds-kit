@@ -35,6 +35,9 @@ jobs:
       - name: Post-scripts tests
         run: uv run --frozen --package oeds-post-scripts pytest -q packages/post/tests
 
+      - name: Radar tests
+        run: uv run --frozen --package oeds-radar pytest -q packages/radar/tests
+
       - name: Deployment tests
         run: uv run --frozen pytest -q deploy/tests
 
