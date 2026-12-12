@@ -81,6 +81,10 @@ class EntsogCrawler(KitCrawler):
             params=query_params,
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
+        # ENTSOG answers an empty result with 404 {"message": "No result found"};
+        # an unknown endpoint gives 400.
+        if response.status_code == 404 and "No result found" in response.text:
+            return pd.DataFrame()
         response.raise_for_status()
         payload = response.json()
 
