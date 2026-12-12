@@ -11,6 +11,10 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- `entsog` treats ENTSOG's answer 404 `{"message": "No result found"}` as an
+  empty result. Since 2026-12-12 `aggregateInterconnections` answers this way,
+  and the whole run failed before the gas flows were loaded. The reference
+  table keeps its last rows and the run logs a warning.
 - `entsoe_files` has a new job `other_items_daily` for the 20 data items that
   no job covered, among them `CommercialSchedules` and
   `ImplicitAllocationsNetPositions`. These tables were loaded once and then

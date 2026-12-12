@@ -23,6 +23,20 @@ def test_reference_collection_does_not_use_api_default_page_limit():
     assert frame.iloc[-1]["operatorkey"] == "operator-100"
 
 
+def test_no_result_404_is_an_empty_collection():
+    # aggregateInterconnections answered like this on 2026-12-12 and the whole
+    # run failed before the gas flows were loaded.
+    crawler = object.__new__(EntsogCrawler)
+    crawler.session = Mock()
+    crawler.session.get.return_value.status_code = 404
+    crawler.session.get.return_value.text = '{"message":"No result found"}'
+    crawler.session.get.return_value.raise_for_status.side_effect = RuntimeError("404")
+
+    frame = crawler._fetch_collection("aggregateInterconnections", "aggregateInterconnections")
+
+    assert frame.empty
+
+
 def test_operational_chunk_replaces_returned_records_by_id(monkeypatch):
     # A gas day across the end of summer time (25 hours) plus a firm technical
     # capacity valid since 2011, which the API returns in every chunk. Only the
