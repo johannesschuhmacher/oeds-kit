@@ -202,6 +202,22 @@ entsoe_api:
       post_run_scripts:
       - oeds-post forecast day-ahead-price --backtest-days 0
       - oeds-post submit energy-arena
+    # Swiss day-ahead price for days with stale EXAA (Sundays, Mondays, days after
+    # EXAA holidays): ENTSO-E publishes it shortly before 11:00 UTC, after the
+    # energy_arena run. Once a minute until the forecast holds it, then submitted
+    # again; see docs/energy_arena.md. Enable together with energy_arena.
+    energy_arena_swiss:
+      enable: false
+      schedule: 52-58 9,10 * * *
+      country_codes:
+      - CH
+      target_datasets:
+      - day_ahead_prices
+      lookback_days: 0
+      lookahead_days: 2
+      run_post_scripts: true
+      post_run_scripts:
+      - oeds-post forecast day-ahead-price --swiss-update --submit
     # Keep each download of the neighbours' load forecasts before the deadline:
     # their TSOs revise them after it, and the File Library keeps only the last.
     load_forecast_versions:
