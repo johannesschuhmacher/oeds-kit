@@ -10,7 +10,7 @@ datasources:
 - name: OPENDATA
   uid: P6EAA63344BCC9F38
   type: postgres
-  url: host.docker.internal:$OEDS_DB_PORT
+  url: $OEDS_DB_HOST:$OEDS_DB_PORT
   user: $OEDS_DB_USER
   secureJsonData:
     password: $OEDS_DB_PASSWORD

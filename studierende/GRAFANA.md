@@ -64,7 +64,7 @@ ignoriert; sie gehört nie in einen Commit.
 2. Grafana im Wurzelverzeichnis des Repositorys starten:
 
    ```bash
-   docker run --rm --name grafana-local -p 3000:3000 \
+   docker run --rm --name grafana-local -p 127.0.0.1:3000:3000 \
      --env-file studierende/grafana/.env \
      -v "$PWD/studierende/grafana/datasource.yml:/etc/grafana/provisioning/datasources/datasource.yml:ro" \
      -v "$PWD/studierende/grafana/dashboardproviders.yml:/etc/grafana/provisioning/dashboards/dashboardproviders.yml:ro" \
@@ -72,8 +72,10 @@ ignoriert; sie gehört nie in einen Commit.
      grafana/grafana-oss:<Version aus deploy/compose.yml>
    ```
 
-   Unter Linux zusätzlich `--add-host=host.docker.internal:host-gateway` angeben;
-   `host.docker.internal` gibt es ohne diese Option nur in Docker Desktop (macOS, Windows).
+   Unter Linux erreicht der Container den Tunnel nicht über `host.docker.internal`, weil
+   `ssh -L` nur auf 127.0.0.1 lauscht. Dort `-p 127.0.0.1:3000:3000` durch
+   `--network host -e GF_SERVER_HTTP_ADDR=127.0.0.1` ersetzen und in der `.env`
+   `OEDS_DB_HOST=localhost` setzen.
 
 3. <http://localhost:3000> öffnen, Login `admin` / `admin`. Die Aufforderung, das Passwort zu
    ändern, mit „Skip“ überspringen, sonst muss es auch im `curl` unten angepasst werden.
