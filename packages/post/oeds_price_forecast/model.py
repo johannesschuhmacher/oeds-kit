@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.8.0"
+MODEL_VERSION = "0.9.0"
 
 
 @dataclass(frozen=True)
@@ -86,6 +86,20 @@ class PriceForecastConfig:
     # 364 training days 3.138.
     boosted_quantile_weight: float = 0.5
     boosted_quantile_days: int = 364
+    # Days with stale EXAA also see the Swiss day-ahead price of the target day: the
+    # Swiss auction (11:00 CET) runs on every day, and ENTSO-E publishes its result
+    # shortly before 11:00 UTC, after the regular run (`--swiss-update`). Gradient
+    # boosting learns SDAC - CH of each hour on the stale days of the last
+    # `stale_swiss_train_days` days (`upstream.stale_swiss_level`); the hourly level
+    # moves `stale_swiss_weight` of the way to CH + that prediction, quarter-hour shape
+    # and quantile offsets stay. Backtest on all Sundays and Mondays from March 2025 to
+    # November 2026 (180 days, monthly refits), daily RMSE of the hourly level 16.62 ->
+    # 15.37 EUR/MWh, better on 68 % of the days, p < 0.001; quarter-hours since October
+    # 2025 19.18 -> 18.17. Weight 0.7: 15.31, but the worst day +28 instead of +14
+    # against the stale rule alone; 364 training days: 15.61. Weather (ECMWF IFS) as
+    # further input: 15.17.
+    stale_swiss_weight: float = 0.5
+    stale_swiss_train_days: int = 728
     frequency: str = "15min"
     # 0.025 and 0.975 are needed for the Energy Arena quantile challenge.
     quantiles: tuple[float, ...] = (0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)

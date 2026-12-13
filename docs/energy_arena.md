@@ -67,7 +67,24 @@ known at submission. Sundays went from 17.67 to 15.53 and Mondays from 24.42
 to 21.31 EUR/MWh (90 each). Days after an EXAA holiday (`exaa_auction_day`:
 1 Jan, Good Friday, Easter Monday, 1 May, Ascension, Whit Monday, 26 Oct, 24,
 25, 26 and 31 Dec) also take 0.2 EXAA, but without the shift: 22.70 -> 20.43
-EUR/MWh on 14 days. Wider quantiles on these days scored worse. The quantiles are the point forecast shifted by quantiles of the SDAC - EXAA
+EUR/MWh on 14 days. Wider quantiles on these days scored worse.
+
+On these stale days a second job adds the Swiss day-ahead price of the target
+day (`stale_swiss_weight`, `stale_swiss_train_days`). The Swiss auction (11:00
+CET) runs on every day, also on weekends, so its price is the only fresh
+auction result for a Sunday or Monday. Gradient boosting (absolute error)
+learns SDAC - CH of each hour on the stale days of the last 728 days, from the
+Swiss price, the EXAA of the day, the SDAC and SDAC - EXAA of the day before,
+the load forecast and the calendar. The hourly level of the submitted forecast
+moves half of the way to CH plus that prediction; quarter-hour shape and
+quantile offsets stay. On all Sundays and Mondays from March 2025 to November
+2026 (180 days, monthly refits) the daily RMSE of the hourly level went from
+16.62 to 15.37 EUR/MWh, better on 68 % of the days, and on quarter-hours since
+October 2025 from 19.18 to 18.17. With the forecasts submitted on 7 and 14
+December 2026 the daily RMSE would have been 53.6 instead of 87.0 and 49.1
+instead of 63.3.
+
+The quantiles are the point forecast shifted by quantiles of the SDAC - EXAA
 differences of the past 56 days, not an error model of the forecast; offsets
 from the forecast's own past errors or per hour of day did not score better.
 The offsets are scaled with the square root of the target day's EXAA
@@ -116,6 +133,18 @@ which would add about a minute per backtest day. A second submission on the same
 first. The daily forecast at 12:35 UTC
 (`forecast_daily`) stays as it is and submits nothing.
 
+The Swiss price comes too late for these runs: ENTSO-E published the price for
+14 December 2026 between 10:53 and 10:55 UTC, the File Library the one for 13
+December at 10:50 UTC. The job `energy_arena_swiss` therefore loads the Swiss
+price (`country_codes: [CH]`, stored in `entsoe_api.day_ahead_prices` with
+market area `CH`) once a minute from 10:52 to 10:58 UTC (09:52 to 09:58 UTC
+for summer time) and runs `oeds-post forecast day-ahead-price --swiss-update
+--submit`. On a stale day with the Swiss price out, this writes the latest
+forecast moved towards the Swiss price as a new run (a few seconds, no LEAR
+fit) and submits it; on other days, before the price is out and once the
+forecast holds it, it does nothing. If the price comes after the deadline,
+the 10:40 submission stays.
+
 ```yaml
 entsoe_api:
   jobs:
@@ -128,9 +157,21 @@ entsoe_api:
       post_run_scripts:
       - oeds-post forecast day-ahead-price --backtest-days 0
       - oeds-post submit energy-arena
+    energy_arena_swiss:
+      enable: true
+      schedule: 52-58 9,10 * * *
+      country_codes:
+      - CH
+      target_datasets:
+      - day_ahead_prices
+      lookback_days: 0
+      lookahead_days: 2
+      run_post_scripts: true
+      post_run_scripts:
+      - oeds-post forecast day-ahead-price --swiss-update --submit
 ```
 
-Enable the job on one server only, otherwise every forecast is submitted twice.
+Enable the jobs on one server only, otherwise every forecast is submitted twice.
 At KIT, `iip-vm-oeds-intern` submits.
 
 ## Key

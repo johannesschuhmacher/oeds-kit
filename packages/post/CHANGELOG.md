@@ -8,6 +8,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- Day-ahead price forecast: on days with stale EXAA (Sundays, Mondays, days
+  after EXAA holidays) `--swiss-update` moves the hourly level of the latest
+  forecast half of the way towards a gradient-boosting model of SDAC - CH on
+  the Swiss day-ahead price of the target day (`stale_swiss_weight`, 728
+  training days), and `--submit` submits it to the Energy Arena. The Swiss
+  price is published shortly before 11:00 UTC, so the new `entsoe_api` job
+  `energy_arena_swiss` loads it once a minute from 10:52 to 10:58 UTC.
+  Backtest on 180 Sundays and Mondays (March 2025 - November 2026): daily RMSE
+  of the hourly level 16.62 -> 15.37 EUR/MWh; quarter-hours since October
+  2025 19.18 -> 18.17. Model version 0.9.0.
+
 - Day-ahead price forecast: the quantiles are the mean of the residual
   quantiles and quantiles from gradient boosting on SDAC - EXAA (one
   scikit-learn model per quantile, quantile loss, trained on the last 364
