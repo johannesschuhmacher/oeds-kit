@@ -19,6 +19,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import uuid
 from zoneinfo import ZoneInfo
 
@@ -40,6 +41,7 @@ from oeds_price_forecast.upstream import (
     forecast_day_upstream,
     exaa_is_stale,
     stale_exaa_shift,
+    stale_swiss_level,
 )
 
 
@@ -549,6 +551,42 @@ def load_oeds_inputs(
     return price, exaa, covariates, summary
 
 
+def load_swiss_price(engine, start: pd.Timestamp, end: pd.Timestamp) -> pd.Series:
+    """Hourly Swiss day-ahead price: File Library history, fresh days from the
+    `entsoe_api` job with `country_codes: [CH]` (stored as market area CH)."""
+    files = api = pd.Series(dtype=float, name="price")
+    params = {"start": start, "end": end}
+    with engine.connect() as conn:
+        tables = _existing_tables(conn)
+        if ("entsoe_files", "EnergyPrices") in tables:
+            files = _read_series(
+                conn,
+                """
+                SELECT "DateTime(UTC)" AS ts, AVG("Price[Currency/MWh]") AS price
+                FROM entsoe_files."EnergyPrices"
+                WHERE "AreaDisplayName" = 'Switzerland (CH)' AND "ContractType" = 'Day-ahead'
+                  AND "DateTime(UTC)" >= :start AND "DateTime(UTC)" < :end
+                GROUP BY 1
+                """,
+                params,
+                "price",
+            )
+        if ("entsoe_api", "day_ahead_prices") in tables:
+            api = _read_series(
+                conn,
+                """
+                SELECT delivery_start_utc AS ts, price_eur_mwh AS price
+                FROM entsoe_api.day_ahead_prices
+                WHERE market_area = 'CH' AND delivery_start_utc >= :start AND delivery_start_utc < :end
+                """,
+                params,
+                "price",
+            )
+    # Hourly means: the File Library has hourly and quarter-hourly Swiss prices.
+    hourly = [series.groupby(series.index.floor("h")).mean() for series in (files, api) if not series.empty]
+    return _combine_series("swiss_price_eur_mwh", *hourly)
+
+
 def ensure_forecast_schema(engine, schema: str = FORECAST_SCHEMA) -> None:
     with engine.begin() as conn:
         conn.execute(text(f'CREATE SCHEMA IF NOT EXISTS "{schema}"'))
@@ -953,6 +991,116 @@ def run_db_forecast(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_swiss_update(args: argparse.Namespace) -> int:
+    """Move the hourly level of the latest forecast of a stale-EXAA day towards the
+    Swiss day-ahead price of that day (PriceForecastConfig.stale_swiss_weight) and
+    write the result as a new run. Exit code 0 without a new run when the day is not
+    stale, the forecast was already updated or the Swiss price is not out yet: the
+    job runs once a minute until the price is there."""
+    target_date = _parse_target_date(args.target_date)
+    if not exaa_is_stale(target_date):
+        print(f"Swiss update: the EXAA of {target_date} is fresh; nothing to do.")
+        return 0
+    config = PriceForecastConfig(market_area=args.market_area)
+    engine = create_engine(resolve_database_uri(args.database_uri))
+    with engine.connect() as conn:
+        run = conn.execute(
+            text(
+                f"""
+                SELECT run_id, source_summary_json, train_start_utc, train_end_utc
+                FROM "{FORECAST_SCHEMA}".forecast_runs
+                WHERE market_area = :market_area AND target_date = :target_date
+                  AND variant = 'day_ahead' AND status = 'completed'
+                ORDER BY created_at DESC
+                LIMIT 1
+                """
+            ),
+            {"market_area": args.market_area, "target_date": target_date},
+        ).one_or_none()
+        if run is None:
+            print(f"Swiss update: no completed forecast for {target_date} yet; nothing to do.")
+            return 0
+        summary = json.loads(run.source_summary_json)
+        if "swiss_update_of" in summary:
+            print(f"Swiss update: forecast run {run.run_id} already holds the Swiss price; nothing to do.")
+            return 0
+        if summary.get("upstream_variant") not in {"exaa", "exaa_only"}:
+            print(f"Swiss update: forecast run {run.run_id} was made without EXAA; nothing to do.")
+            return 0
+        point = pd.read_sql_query(
+            text(
+                f'SELECT delivery_start_utc, delivery_end_utc, value_eur_mwh FROM "{FORECAST_SCHEMA}".point_forecasts '
+                "WHERE run_id = :run_id ORDER BY delivery_start_utc"
+            ),
+            conn,
+            params={"run_id": run.run_id},
+        )
+        quantiles = pd.read_sql_query(
+            text(
+                "SELECT delivery_start_utc, delivery_end_utc, quantile, value_eur_mwh "
+                f'FROM "{FORECAST_SCHEMA}".quantile_forecasts WHERE run_id = :run_id'
+            ),
+            conn,
+            params={"run_id": run.run_id},
+        )
+
+    history = PriceForecastConfig(market_area=args.market_area, train_days=config.stale_swiss_train_days)
+    start, end = _delivery_bounds(target_date, config.stale_swiss_train_days)
+    swiss = load_swiss_price(engine, start, end)
+    day_start = pd.Timestamp(target_date).tz_localize(BERLIN_TZ)
+    target_hours = pd.date_range(day_start, day_start + pd.DateOffset(days=1), freq="h", inclusive="left").tz_convert("UTC")
+    if swiss.reindex(target_hours).isna().any():
+        print(f"Swiss update: the Swiss day-ahead price of {target_date} is not published yet.")
+        return 0
+    price, exaa, covariates, _ = load_oeds_inputs(engine, args.market_area, target_date, history)
+    level = stale_swiss_level(price, exaa, swiss, covariates, target_date, config)
+    if level is None:
+        print(f"Swiss update: not enough data for the Swiss model of {target_date}; forecast unchanged.")
+        return 0
+
+    # Hourly level `stale_swiss_weight` of the way to the Swiss model, quarter-hour
+    # shape and quantile offsets unchanged.
+    point["delivery_start_utc"] = pd.to_datetime(point["delivery_start_utc"], utc=True)
+    hour = pd.DatetimeIndex(point["delivery_start_utc"]).floor("h")
+    current = point["value_eur_mwh"].groupby(hour).transform("mean").to_numpy()
+    shift = pd.Series(config.stale_swiss_weight * (level.reindex(hour).to_numpy() - current), index=point["delivery_start_utc"])
+    point["value_eur_mwh"] = point["value_eur_mwh"] + shift.to_numpy()
+    quantiles["delivery_start_utc"] = pd.to_datetime(quantiles["delivery_start_utc"], utc=True)
+    quantiles["value_eur_mwh"] = quantiles["value_eur_mwh"] + shift.reindex(quantiles["delivery_start_utc"]).to_numpy()
+
+    run_id = str(uuid.uuid4())
+    summary = summary | {"swiss_update_of": run.run_id, "swiss_level_shift_mean_eur_mwh": round(float(shift.mean()), 2)}
+    write_run(
+        engine,
+        run_id,
+        target_date,
+        args.market_area,
+        "day_ahead",
+        "writing",
+        config,
+        summary,
+        train_start_utc=run.train_start_utc,
+        train_end_utc=run.train_end_utc,
+    )
+    result = SimpleNamespace(point_forecast=point, quantile_forecast=quantiles, metrics=pd.DataFrame())
+    try:
+        write_forecast_result(engine, run_id, args.market_area, result, target_date)
+    except Exception as exc:
+        update_run_status(engine, run_id, "failed", str(exc))
+        raise
+    update_run_status(engine, run_id, "completed")
+    mark_previous_runs_superseded(engine, run_id, args.market_area, target_date, "day_ahead")
+    print(
+        f"Swiss update: hourly level moved by {shift.mean():+.1f} EUR/MWh on average "
+        f"(weight {config.stale_swiss_weight}), run_id={run_id} replaces {run.run_id}."
+    )
+    if args.submit:
+        from scripts.submit_energy_arena import main as submit_energy_arena
+
+        return submit_energy_arena(["--market-area", args.market_area, "--target-date", str(target_date)])
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Run OEDS day-ahead price forecast.")
     parser.add_argument("--database-uri", default=_env_default("OEDS_PRICE_FORECAST_DATABASE_URI", DEFAULT_DATABASE_URI))
@@ -967,6 +1115,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=_env_default("OEDS_PRICE_FORECAST_UPSTREAM_VARIANT", "exaa_only"),
     )
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument(
+        "--swiss-update",
+        action="store_true",
+        help="on stale-EXAA days, move the latest forecast towards the Swiss day-ahead price (no LEAR run)",
+    )
+    parser.add_argument("--submit", action="store_true", help="with --swiss-update: submit a new run to the Energy Arena")
     parser.add_argument(
         "--skip-if-insufficient-data",
         dest="skip_if_insufficient_data",
@@ -985,6 +1139,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.self_test:
         return run_self_test(args)
+    if args.swiss_update:
+        return run_swiss_update(args)
     return run_db_forecast(args)
 
 

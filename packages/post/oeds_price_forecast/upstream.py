@@ -337,6 +337,91 @@ def stale_exaa_shift(
     return config.stale_spread_weight * float(spread.mean())
 
 
+def stale_swiss_level(
+    price: pd.Series,
+    exaa: pd.Series,
+    swiss: pd.Series,
+    covariates: pd.DataFrame | None,
+    target_date: date,
+    config: PriceForecastConfig,
+) -> pd.Series | None:
+    """Hourly SDAC level of a stale-EXAA day from the Swiss day-ahead price of that day.
+
+    Gradient boosting (absolute error) learns SDAC - CH of each hour on the stale
+    days of the last `stale_swiss_train_days` days, from the Swiss price (level,
+    daily mean, gap to the EXAA, SDAC - CH of the day before), the EXAA of the day,
+    the SDAC and SDAC - EXAA of the day before, the load forecast and the calendar.
+    Returns CH + predicted SDAC - CH per UTC hour of the target day; None when the
+    Swiss price or the EXAA of the target day is incomplete or fewer than 50 stale
+    days can be trained on.
+    """
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    end = (pd.Timestamp(target_date).tz_localize(BERLIN_TZ) + pd.DateOffset(days=1)).tz_convert("UTC")
+    # 2 more days for the lags of the first training day
+    hours = pd.date_range(end - pd.Timedelta(days=config.stale_swiss_train_days + 2), end, freq="h", inclusive="left")
+
+    def hourly(series: pd.Series | None) -> pd.Series:
+        clean = _as_utc_series(series, "value")
+        if clean.empty:
+            return pd.Series(np.nan, index=hours)
+        return clean.groupby(clean.index.floor("h")).mean().reindex(hours)
+
+    load = covariates["load_mw"] if covariates is not None and "load_mw" in covariates.columns else None
+    sdac, ex, ch, load = hourly(price), hourly(exaa), hourly(swiss), hourly(load)
+    local = hours.tz_convert(BERLIN_TZ)
+    day = pd.Series(local.tz_localize(None).normalize(), index=hours)
+    target = pd.Timestamp(target_date)
+    is_target = (day == target).to_numpy()
+    if ex[is_target].isna().any() or ch[is_target].isna().any():
+        return None
+
+    # `hours` is a complete hourly range, so shift(24) is the same UTC hour of the day before.
+    dev = sdac - ex
+    X = pd.DataFrame(index=hours)
+    X["hour"] = local.hour
+    X["dow"] = local.dayofweek
+    X["doy_sin"] = np.sin(2 * np.pi * local.dayofyear / 365.25)
+    X["doy_cos"] = np.cos(2 * np.pi * local.dayofyear / 365.25)
+    X["exaa"] = ex
+    X["exaa_mean"] = ex.groupby(day).transform("mean")
+    X["exaa_std"] = ex.groupby(day).transform("std")
+    X["exaa_rel"] = ex - X["exaa_mean"]
+    X["sdac_d1_h"] = sdac.shift(24)
+    X["sdac_d1_mean"] = day.map(sdac.groupby(day).mean().shift(1))
+    X["sdac_d1_std"] = day.map(sdac.groupby(day).std().shift(1))
+    X["dev_d1_h"] = dev.shift(24)
+    X["spread_d1"] = day.map(dev.groupby(day).mean().shift(1))
+    X["exaa_minus_sdac_d1"] = X["exaa_mean"] - X["sdac_d1_mean"]
+    X["load"] = load
+    X["load_mean"] = load.groupby(day).transform("mean")
+    X["load_rel"] = load - X["load_mean"]
+    X["load_d1"] = load - load.shift(24)
+    X["ch"] = ch
+    X["ch_mean"] = ch.groupby(day).transform("mean")
+    X["ch_rel"] = ch - X["ch_mean"]
+    X["ch_minus_exaa"] = ch - ex
+    X["ch_minus_exaa_mean"] = X["ch_mean"] - X["exaa_mean"]
+    X["sdac_ch_d1"] = day.map((sdac - ch).groupby(day).mean().shift(1))
+    X["sdac_ch_d1_h"] = (sdac - ch).shift(24)
+
+    y = sdac - ch
+    stale = day.map({d: exaa_is_stale(d.date()) for d in day.unique()}).astype(bool)
+    window = (day < target) & (day >= target - pd.Timedelta(days=config.stale_swiss_train_days))
+    train = (y.notna() & X["spread_d1"].notna() & stale & window).to_numpy()
+    if train.sum() < 50 * 24:
+        return None
+    model = HistGradientBoostingRegressor(
+        loss="absolute_error",
+        max_iter=300,
+        learning_rate=0.03,
+        max_leaf_nodes=15,
+        min_samples_leaf=50,
+        random_state=0,
+    ).fit(X[train], y[train])
+    return pd.Series(ch[is_target].to_numpy() + model.predict(X[is_target]), index=hours[is_target])
+
+
 def forecast_day_upstream(
     price: pd.Series,
     exaa: pd.Series | None,
