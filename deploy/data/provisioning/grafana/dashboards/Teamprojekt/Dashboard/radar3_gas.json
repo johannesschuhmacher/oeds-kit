@@ -1,0 +1,791 @@
+{
+  "uid": "radar3-gas",
+  "title": "Radar 3 – Gas",
+  "description": "Gasspeicher (GIE AGSI): Ampel, Füllstand, Jahresvergleich, Abstand zum Median und Erweiterungen 2.1–2.3 (noch nicht evaluiert). Quelle auf dem OEDS: radar_gie.daily_inventory und gie_agsi_alsi.daily_inventory über radar.stg_gas_storage_daily (packages/radar/sql). Spanien fehlt in beiden Quelltabellen. Gaspreis (TTF täglich) und Gasimporte (ENTSOG, Eurostat) sind hier noch nicht enthalten, weil ihre Quellen auf dem OEDS fehlen bzw. noch nicht portiert sind.",
+  "tags": [
+    "radar3"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "now-2y",
+    "to": "now"
+  },
+  "links": [],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "country",
+        "label": "Länder",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "P6EAA63344BCC9F38"
+        },
+        "query": "select distinct country from radar.stg_gas_storage_daily order by 1",
+        "definition": "select distinct country from radar.stg_gas_storage_daily order by 1",
+        "multi": true,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "current": {
+          "selected": true,
+          "text": [
+            "DE"
+          ],
+          "value": [
+            "DE"
+          ]
+        }
+      },
+      {
+        "name": "vergleich",
+        "label": "Land für Jahresvergleich",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "P6EAA63344BCC9F38"
+        },
+        "query": "select distinct country from radar.stg_gas_storage_daily order by 1",
+        "definition": "select distinct country from radar.stg_gas_storage_daily order by 1",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "current": {
+          "selected": true,
+          "text": "DE",
+          "value": "DE"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Gasspeicher – übernommen (Hannah)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Gas-Ampel",
+      "description": "Stress = 1 − Perzentil des heutigen Füllstands unter den Füllständen ±7 Tage um dasselbe Datum in den 10 vorherigen Gasjahren; gelb ab 0,70, rot ab 0,90 (Schwellen in radar.cfg_gas_thresholds).",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 10,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select distinct on (country) day::timestamp as time,\n  country || '  (Stress ' || to_char(gas_stress, 'FM0.00') || ')' as metric,\n  case gas_ampel when 'gruen' then 0 when 'gelb' then 1 when 'rot' then 2 end as value\nfrom radar.ind_gas_daily\nwhere country in ($country) and gas_ampel is not null\norder by country, day desc"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#E0B400",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "grün",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "gelb",
+                  "color": "#E0B400",
+                  "index": 1
+                },
+                "2": {
+                  "text": "rot",
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Füllstand aktuell",
+      "gridPos": {
+        "x": 10,
+        "y": 1,
+        "w": 7,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select distinct on (country) day::timestamp as time, country as metric, full_pct as value\nfrom radar.stg_gas_storage_daily\nwhere country in ($country) and full_pct is not null\norder by country, day desc"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 50
+              },
+              {
+                "color": "green",
+                "value": 80
+              }
+            ]
+          },
+          "max": 110
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      },
+      "description": "Jüngster gemeldeter Füllstand (Gasinhalt / Arbeitsgasvolumen); Werte über 100 % sind echte Überfüllung."
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Letzter Datentag",
+      "description": "Jüngster Gastag mit Füllstand je Land",
+      "gridPos": {
+        "x": 17,
+        "y": 1,
+        "w": 7,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select max(day)::timestamp as time, country as metric,\n       extract(epoch from max(day)::timestamp) * 1000 as value\nfrom radar.stg_gas_storage_daily\nwhere country in ($country) and full_pct is not null\ngroup by country\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "time:DD.MM.YYYY",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "trend",
+      "title": "Jahresvergleich $vergleich: aktuelles Gasjahr vs. 10 Vorjahre",
+      "description": "Ganzes Gasjahr (1.10.–30.9.): rote Linie = laufendes Gasjahr bis zum letzten Datentag, Band = Min–Max und gestrichelt = Median derselben Kalendertage in den 10 vorherigen Gasjahren (29.2. zählt wie 28.2.).",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 14,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select extract(epoch from tag::timestamp) * 1000 as \"Datum\", \"Aktuelles Gasjahr\", \"Min 10 Vorjahre\", \"Max 10 Vorjahre\", \"Median 10 Vorjahre\"\nfrom (\n-- Gasjahr = 1.10. bis 30.9.; Tagesindex gas_doy wie in radar.ind_gas_daily (29.2. = 28.2.).\n-- Aktuelles Gasjahr = jüngstes Gasjahr mit Daten; Band/Median aus den 10 Gasjahren davor.\nwith cur as (\n  select max(gas_year) as gy from radar.ind_gas_daily where country = '$vergleich'\n), yd as (\n  select i.gas_year, i.gas_doy, avg(i.full_pct) as full_pct\n  from radar.ind_gas_daily i, cur\n  where i.country = '$vergleich' and i.gas_year between cur.gy - 10 and cur.gy and i.full_pct is not null\n  group by i.gas_year, i.gas_doy\n), x as (\n  select yd.*, date '2001-10-01' + yd.gas_doy as ref from yd\n)\nselect make_date(case when extract(month from ref) >= 10 then cur.gy else cur.gy + 1 end,\n                 extract(month from ref)::int, extract(day from ref)::int) as tag,\n  max(full_pct) filter (where gas_year = cur.gy) as \"Aktuelles Gasjahr\",\n  min(full_pct) filter (where gas_year < cur.gy) as \"Min 10 Vorjahre\",\n  max(full_pct) filter (where gas_year < cur.gy) as \"Max 10 Vorjahre\",\n  percentile_cont(0.5) within group (order by full_pct) filter (where gas_year < cur.gy) as \"Median 10 Vorjahre\"\nfrom x cross join cur\ngroup by 1\norder by 1\n) q"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Aktuelles Gasjahr"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Max 10 Vorjahre"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8AB8FF"
+                }
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "Min 10 Vorjahre"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 25
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Min 10 Vorjahre"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8AB8FF"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Median 10 Vorjahre"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Datum"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:DD.MM.YY"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*(Gasjahr|Vorjahre)"
+            },
+            "properties": [
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "softMax",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "Datum",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Abstand zum Median (Prozentpunkte)",
+      "description": "Füllstand heute minus Median des Füllstands am selben Tag im Gasjahr in den 10 vorherigen Gasjahren; unter 0 = leerer als üblich.",
+      "gridPos": {
+        "x": 14,
+        "y": 6,
+        "w": 10,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, country as metric, fill_gap_pp as value\nfrom radar.ind_gas_daily\nwhere $__timeFilter(day) and country in ($country)\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: pp",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "decimals": 1,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "text",
+                "value": 0
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "collapsed": false,
+      "panels": [],
+      "title": "Erweiterungen Gasspeicher 2.1–2.3 (Hannah) – noch nicht evaluiert",
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 22,
+      "type": "state-timeline",
+      "title": "Datenstatus je Gastag (AGSI)",
+      "description": "Berechnung: AGSI-Status je Gebiet und Gastag im gewählten Zeitraum; C = bestätigt, E = geschätzt, N = keine Daten (Farben sind reine Kodierung, keine Schwelle). Lücken = kein Status oder keine Zeile. Zum Abgleich mit dem Panel „Füllstand“ oben: gleiche Zeitachse. Quelle: GIE AGSI, Feld status, über radar.stg_gas_storage_ext_daily. Einschränkung: Der Status beschreibt den Stand beim letzten Laden; AGSI kann Tage nachträglich bestätigen oder korrigieren. Erweiterung nach Vorschlag H. Pliefke (12.12.2026), noch nicht evaluiert (keine Frühwarn-Auswertung, keine AUC).",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 24,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, country as metric,\n  case status when 'C' then 0 when 'E' then 1 when 'N' then 2 end as value\nfrom radar.stg_gas_storage_ext_daily\nwhere $__timeFilter(day) and country in ($country)\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "C bestätigt",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "E geschätzt",
+                  "color": "orange",
+                  "index": 1
+                },
+                "2": {
+                  "text": "N keine Daten",
+                  "color": "red",
+                  "index": 2
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Reichweite: aktuelle Entnahme vs. volle Entnahmekapazität",
+      "description": "Berechnung: „Reichweite bei aktueller Entnahme (7-Tage-Mittel)“ = reach_days aus radar.ind_gas_daily, unverändert (Gasinhalt / 7-Tage-Mittel der Netto-Entnahme, nur bei Netto-Entnahme > 0). „Reichweite bei voller Entnahmekapazität“ = Gasinhalt (GWh) / von AGSI gemeldete Entnahmekapazität (GWh/Tag), NULL bei fehlender Kapazität oder Kapazität ≤ 0; Spalte reach_days_capacity in radar.ind_gas_ext_daily. Beide Linien in der Anzeige bei reach_display_cap_days (radar.cfg_gas_ext, derzeit 365) gedeckelt. Quelle: GIE AGSI (gas_in_storage, withdrawal_capacity). Begründung laut Vorschlag (Annahme, nicht von uns gemessen): Die Kapazitätsvariante ist eine Zustandsgröße wie der Füllstand – wie lange der Speicher bei Höchstentnahme überhaupt liefern könnte, also die kürzestmögliche Reichweite. Laut Vorschlag sinkt die maximale Entnahmeleistung physikalisch mit dem Füllstand; ob AGSI diese Abhängigkeit in der gemeldeten Kapazität abbildet, ist nicht geprüft. Die bestehende Reichweite zählt laut Ausarbeitung (Abschnitt 9.2) zu den Tempo-Indikatoren und läuft gleichzeitig mit dem Ereignis. Einschränkung: Die gemeldete Kapazität steigt bei DE und EU 2011–2015 stark an (z. B. DE von rund 1 900 auf über 5 000 GWh/Tag); ob das reale Kapazität oder Meldeabdeckung ist, ist nicht geprüft. ES meldet über lange Strecken konstante Werte, am 28.12.2018 Kapazität 0 (→ Lücke). Erweiterung nach Vorschlag H. Pliefke (12.12.2026), noch nicht evaluiert (keine Frühwarn-Auswertung, keine AUC). Darstellung: y-Achse logarithmisch, damit beide Linien lesbar bleiben.",
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select e.day::timestamp as time,\n  e.country || ' – Reichweite bei aktueller Entnahme (7-Tage-Mittel)' as metric,\n  least(e.reach_days, x.reach_display_cap_days) as value\nfrom radar.ind_gas_ext_daily e cross join radar.cfg_gas_ext x\nwhere $__timeFilter(e.day) and e.country in ($country)\nunion all\nselect e.day::timestamp,\n  e.country || ' – Reichweite bei voller Entnahmekapazität',\n  least(e.reach_days_capacity, x.reach_display_cap_days)\nfrom radar.ind_gas_ext_daily e cross join radar.cfg_gas_ext x\nwhere $__timeFilter(e.day) and e.country in ($country)\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: Tage",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never",
+            "scaleDistribution": {
+              "type": "log",
+              "log": 10
+            }
+          },
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 24,
+      "type": "timeseries",
+      "title": "Abstand zum Median $vergleich: Standard- vs. alternative Referenz",
+      "description": "Berechnung: Füllstand minus Median des Füllstands am selben Tag im Gasjahr. „Referenz: 10 Vorjahre (Standard)“ = fill_gap_pp aus radar.ind_gas_daily (Gasjahre g−10 … g−1). Alternative = radar.ind_gas_ref_daily, Variante alt: ref_window_years Gasjahre (radar.cfg_gas_ext, derzeit 10), die mit min(g−1, ref_alt_last_gas_year) enden (derzeit 2020 = Gasjahr 2020/21). Gleiche Formel, gleiche Mindestzahl an Vorjahren, nur andere Referenzjahre; bis Gasjahr 2021/22 sind beide Linien identisch. Annahme (Vorschlag 2.2): Füllstandsvorgaben galten ab 2022; Gasjahre bis 2020/21 gelten als unreguliert, 2021/22 wird als Übergangsjahr ausgeschlossen. Das ist eine Setzung, nicht geprüft. Quelle: GIE AGSI. Einschränkung: Die alternative Referenz wird mit jedem Jahr älter; Marktveränderungen seit 2021 fließen nicht ein. Erweiterung nach Vorschlag H. Pliefke (12.12.2026), noch nicht evaluiert (keine Frühwarn-Auswertung, keine AUC).",
+      "gridPos": {
+        "x": 12,
+        "y": 21,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, 'Referenz: 10 Vorjahre (Standard)' as metric, fill_gap_pp as value\nfrom radar.ind_gas_daily\nwhere $__timeFilter(day) and country = '$vergleich'\nunion all\nselect r.day::timestamp,\n  'Referenz: ' || x.ref_window_years || ' Gasjahre bis ' || x.ref_alt_last_gas_year || '/'\n    || to_char((x.ref_alt_last_gas_year + 1) % 100, 'FM00'),\n  r.fill_gap_pp\nfrom radar.ind_gas_ref_daily r cross join radar.cfg_gas_ext x\nwhere $__timeFilter(r.day) and r.country = '$vergleich' and r.ref_variant = 'alt'\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: pp",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "decimals": 1,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "text",
+                "value": 0
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    }
+  ],
+  "fiscalYearStartMonth": 9,
+  "id": null
+}
