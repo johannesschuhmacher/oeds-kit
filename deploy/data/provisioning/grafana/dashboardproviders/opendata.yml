@@ -22,3 +22,14 @@ providers:
       path: /var/lib/grafana/dashboards
       # <bool> use folder names from filesystem to create folders in Grafana
       foldersFromFilesStructure: true
+  # Dashboards of one installation, from OEDS_GRAFANA_SITE_DASHBOARDS in
+  # deploy/.env (see site-dashboards/README.md).
+  - name: 'site'
+    orgId: 1
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/site-dashboards
+      foldersFromFilesStructure: true
