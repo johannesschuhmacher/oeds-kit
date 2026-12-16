@@ -11,6 +11,17 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- The plant availability map (dashboard "ENTSO-E – Power plants and
+  availability") shows plants at their location again. It matched outage
+  assets against `powerplantmatching.powerplants.eic_code`, which holds a set
+  of codes as text, so no asset had a location and all were drawn as country
+  points. It now uses `eic_geo_location` (intern: 350 of 522 assets placed).
+  Each asset is counted once; assets reported for several areas were counted
+  several times in the country totals.
+- The map "Actual Generation Output Per Generation Unit" shows the mean output
+  in MW over the selected period (`mean_output_mw`). It summed the MW values of
+  all time steps, a number that grew with the period length.
+
 - `entsog` treats ENTSOG's answer 404 `{"message": "No result found"}` as an
   empty result. Since 2026-12-12 `aggregateInterconnections` answers this way,
   and the whole run failed before the gas flows were loaded. The reference

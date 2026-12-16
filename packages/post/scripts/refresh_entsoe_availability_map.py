@@ -17,6 +17,7 @@ CONFIG_FILE = Path(
 ).expanduser()
 REQUIRED_SOURCE_TABLES = (
     ("powerplantmatching", "powerplants"),
+    ("powerplantmatching", "eic_geo_location"),
     ("entsoe_files", "UnavailabilityOfProductionAndGenerationUnits"),
     ("entsoe_files", "InstalledGenerationCapacityPerProductionUnit"),
 )

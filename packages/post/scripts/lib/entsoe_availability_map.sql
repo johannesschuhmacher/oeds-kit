@@ -176,17 +176,22 @@ prod_unit_latest AS (
         COALESCE("ValidityPeriodEnd(UTC)", "ValidityPeriodStart(UTC)") DESC,
         "UpdateTime(UTC)" DESC
 )
-SELECT
+-- One row per asset: an asset is often reported for several areas (bidding
+-- zone and control area) and in several outage messages; more rows per asset
+-- would draw it several times and add its capacity several times to the
+-- country aggregate. Prefer a row whose area maps to a country, then the
+-- latest message.
+SELECT DISTINCT ON (a.asset_code)
     a.asset_code,
-    COALESCE(m.override_asset_name, a.asset_name, p.name, pu.production_unit_name) AS asset_name,
+    COALESCE(m.override_asset_name, a.asset_name, pu.production_unit_name) AS asset_name,
     a.asset_type,
-    COALESCE(a.production_type, pu.production_type, p.fuel_type::text) AS production_type,
-    COALESCE(m.override_installed_capacity_mw, pu.installed_capacity_mw, p.capacity) AS installed_capacity_mw,
-    COALESCE(m.override_country, p.country, map.country_name, a.area_map_code) AS country_key,
-    COALESCE(m.override_lon, p.lon) AS lon,
-    COALESCE(m.override_lat, p.lat) AS lat,
+    COALESCE(a.production_type, pu.production_type) AS production_type,
+    COALESCE(m.override_installed_capacity_mw, pu.installed_capacity_mw) AS installed_capacity_mw,
+    COALESCE(m.override_country, map.country_name, a.area_map_code) AS country_key,
+    COALESCE(m.override_lon, g.lon) AS lon,
+    COALESCE(m.override_lat, g.lat) AS lat,
     CASE
-        WHEN COALESCE(m.override_lon, p.lon) IS NOT NULL AND COALESCE(m.override_lat, p.lat) IS NOT NULL THEN 'exact'
+        WHEN COALESCE(m.override_lon, g.lon) IS NOT NULL AND COALESCE(m.override_lat, g.lat) IS NOT NULL THEN 'exact'
         ELSE 'unknown'
     END AS location_tag,
     a.area_display_name,
@@ -195,13 +200,17 @@ SELECT
 FROM outage_assets a
 LEFT JOIN entsoe_availability_map.asset_mapping_override m
     ON m.asset_code = a.asset_code
-LEFT JOIN powerplantmatching.powerplants p
-    ON p.eic_code = a.asset_code
+-- powerplantmatching.powerplants.eic_code holds a set of codes as text
+-- ("{'11WD43VIWXHOILLM'}"), so it never equals a single code. eic_geo_location
+-- has one row per EIC code, built by the powerplantmatching crawler.
+LEFT JOIN powerplantmatching.eic_geo_location g
+    ON g.eic_code = a.asset_code
 LEFT JOIN prod_unit_latest pu
     ON pu.production_unit_code = a.asset_code
 LEFT JOIN entsoe_availability_map.v_area_to_country_map map
     ON map.map_key = a.area_display_name
-    OR map.map_key = a.area_map_code;
+    OR map.map_key = a.area_map_code
+ORDER BY a.asset_code, map.country_name IS NULL, a.update_time_utc DESC;
 
 -- The materialized views are created once and refreshed by the Python script
 -- (REFRESH MATERIALIZED VIEW); dropping and recreating them every hour held
