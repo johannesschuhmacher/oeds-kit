@@ -373,6 +373,16 @@ worldbank_commodities:
   schema_name: worldbank_commodities
   description: Loads the World Bank Pink Sheet monthly commodity prices (coal, oil, gas)
   schedule: 45 6 * * *
+jao_core:
+  enable: false
+  schema_name: jao_core
+  description: Loads Core flow-based market coupling data from the JAO publication tool
+  # D2CF for the next day is out at about 07:30 Europe/Berlin, the final
+  # flow-based results at about 10:45; the evening run fills late hours.
+  schedule: 0 8,11,18 * * *
+  default_start_date: '2022-06-08'
+  include_cnecs: false
+  request_pause_seconds: 0.5
 eex_eua_auctions:
   enable: false
   schema_name: eex_eua_auctions
