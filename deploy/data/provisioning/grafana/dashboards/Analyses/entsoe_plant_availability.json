@@ -2285,7 +2285,7 @@
                                     "mode": "mod"
                                 },
                                 "size": {
-                                    "field": "total_output",
+                                    "field": "mean_output_mw",
                                     "fixed": 10,
                                     "max": 22,
                                     "min": 6
@@ -2335,7 +2335,7 @@
                     "editorMode": "code",
                     "format": "table",
                     "rawQuery": true,
-                    "rawSql": "SELECT\r\n  geo.lat AS latitude,\r\n  geo.lon AS longitude,\r\n  gen.\"GenerationUnitType\" AS unit_type,\r\n  STRING_AGG(DISTINCT gen.\"GenerationUnitName\", ', ') AS unit_name,\r\n  STRING_AGG(DISTINCT gen.\"GenerationUnitCode\", ', ') AS eic_code,\r\n  SUM(gen.\"ActualGenerationOutput[MW]\") AS total_output\r\nFROM entsoe_files.\"ActualGenerationOutputPerGenerationUnit\" AS gen\r\nJOIN powerplantmatching.eic_geo_location AS geo\r\n  ON gen.\"GenerationUnitCode\" = geo.eic_code\r\nWHERE \r\n  gen.\"DateTime(UTC)\" BETWEEN $__timeFrom() AND $__timeTo()\r\n  AND gen.\"ActualGenerationOutput[MW]\" IS NOT NULL\r\n  AND gen.\"ActualGenerationOutput[MW]\" != 'NaN'\r\nGROUP BY\r\n  geo.lat,\r\n  geo.lon,\r\n  gen.\"GenerationUnitType\"\r\nORDER BY total_output DESC;",
+                    "rawSql": "-- Mean output per unit over the selected period (MW), summed over the units\r\n-- at one location. Units report at 15, 30 or 60 minutes; each row is a mean\r\n-- power, so the mean over a unit's rows is its mean output.\r\nSELECT\r\n  latitude,\r\n  longitude,\r\n  unit_type,\r\n  STRING_AGG(unit_name, ', ') AS unit_name,\r\n  STRING_AGG(eic_code, ', ') AS eic_code,\r\n  SUM(mean_output_mw) AS mean_output_mw\r\nFROM (\r\n  SELECT\r\n    geo.lat AS latitude,\r\n    geo.lon AS longitude,\r\n    gen.\"GenerationUnitType\" AS unit_type,\r\n    gen.\"GenerationUnitCode\" AS eic_code,\r\n    MAX(gen.\"GenerationUnitName\") AS unit_name,\r\n    AVG(gen.\"ActualGenerationOutput[MW]\") AS mean_output_mw\r\n  FROM entsoe_files.\"ActualGenerationOutputPerGenerationUnit\" AS gen\r\n  JOIN powerplantmatching.eic_geo_location AS geo\r\n    ON gen.\"GenerationUnitCode\" = geo.eic_code\r\n  WHERE\r\n    gen.\"DateTime(UTC)\" BETWEEN $__timeFrom() AND $__timeTo()\r\n    AND gen.\"ActualGenerationOutput[MW]\" IS NOT NULL\r\n    AND gen.\"ActualGenerationOutput[MW]\" != 'NaN'\r\n  GROUP BY geo.lat, geo.lon, gen.\"GenerationUnitType\", gen.\"GenerationUnitCode\"\r\n) AS units\r\nGROUP BY latitude, longitude, unit_type\r\nORDER BY mean_output_mw DESC;",
                     "refId": "A",
                     "sql": {
                         "columns": [
