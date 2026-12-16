@@ -11,6 +11,12 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- Grafana also provisions the directory `OEDS_GRAFANA_SITE_DASHBOARDS` from
+  `deploy/.env` (default: the empty `site-dashboards/`), for dashboards of one
+  installation such as a public site. `deploy/README.md` explains how to
+  restrict the `readonly` role on a public site; it reads every schema by
+  default, and anonymous Grafana viewers can query through it.
+
 - The plant availability map (dashboard "ENTSO-E – Power plants and
   availability") shows plants at their location again. It matched outage
   assets against `powerplantmatching.powerplants.eic_code`, which holds a set
