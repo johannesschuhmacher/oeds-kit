@@ -70,7 +70,7 @@ to 21.31 EUR/MWh (90 each). Days after an EXAA holiday (`exaa_auction_day`:
 EUR/MWh on 14 days. Wider quantiles on these days scored worse.
 
 On these stale days a second job adds the Swiss day-ahead price of the target
-day (`stale_swiss_weight`, `stale_swiss_train_days`). The Swiss auction (11:00
+day (`swiss_weight`, `swiss_train_days`). The Swiss auction (11:00
 CET) runs on every day, also on weekends, so its price is the only fresh
 auction result for a Sunday or Monday. Gradient boosting (absolute error)
 learns SDAC - CH of each hour on the stale days of the last 728 days, from the
@@ -83,6 +83,17 @@ quantile offsets stay. On all Sundays and Mondays from March 2025 to November
 October 2025 from 19.18 to 18.17. With the forecasts submitted on 7 and 14
 December 2026 the daily RMSE would have been 53.6 instead of 87.0 and 49.1
 instead of 63.3.
+
+Days with fresh EXAA get the same update, trained on the fresh days of the last
+728 days, but only when the daily means of CH and EXAA are at most 30 EUR/MWh
+apart (`swiss_fresh_max_gap`). With a larger gap Switzerland is decoupled from
+Germany (24 October 2026: SDAC 30, EXAA 26, CH 227 EUR/MWh) and the model
+extrapolates; without this guard single days got up to 25 EUR/MWh worse and
+the mean did not improve. With it, on 220 fresh days from March 2025 to
+November 2026 the daily RMSE of the hourly level went from 9.60 to 9.40
+(p < 0.001, worst day +3.3), on quarter-hours since October 2025 (147 days)
+from 12.78 to 12.63, better in every half-year; the update runs on about 79 %
+of the fresh days.
 
 The quantiles are the point forecast shifted by quantiles of the SDAC - EXAA
 differences of the past 56 days, not an error model of the forecast; offsets
@@ -139,10 +150,10 @@ December at 10:50 UTC. The job `energy_arena_swiss` therefore loads the Swiss
 price (`country_codes: [CH]`, stored in `entsoe_api.day_ahead_prices` with
 market area `CH`) once a minute from 10:52 to 10:58 UTC (09:52 to 09:58 UTC
 for summer time) and runs `oeds-post forecast day-ahead-price --swiss-update
---submit`. On a stale day with the Swiss price out, this writes the latest
-forecast moved towards the Swiss price as a new run (a few seconds, no LEAR
-fit) and submits it; on other days, before the price is out and once the
-forecast holds it, it does nothing. If the price comes after the deadline,
+--submit`. Once the Swiss price is out, this writes the latest forecast moved
+towards the Swiss price as a new run (a few seconds, no LEAR fit) and submits
+it; before the price is out, once the forecast holds it, and on fresh days with
+CH and EXAA too far apart, it does nothing. If the price comes after the deadline,
 the 10:40 submission stays.
 
 ```yaml

@@ -41,7 +41,7 @@ from oeds_price_forecast.upstream import (
     forecast_day_upstream,
     exaa_is_stale,
     stale_exaa_shift,
-    stale_swiss_level,
+    swiss_level,
 )
 
 
@@ -992,15 +992,12 @@ def run_db_forecast(args: argparse.Namespace) -> int:
 
 
 def run_swiss_update(args: argparse.Namespace) -> int:
-    """Move the hourly level of the latest forecast of a stale-EXAA day towards the
-    Swiss day-ahead price of that day (PriceForecastConfig.stale_swiss_weight) and
-    write the result as a new run. Exit code 0 without a new run when the day is not
-    stale, the forecast was already updated or the Swiss price is not out yet: the
-    job runs once a minute until the price is there."""
+    """Move the hourly level of the latest forecast towards the Swiss day-ahead price
+    of the target day (PriceForecastConfig.swiss_weight) and write the result as a
+    new run. Exit code 0 without a new run when the forecast was already updated, the
+    Swiss price is not out yet (the job runs once a minute until it is there) or, on a
+    day with fresh EXAA, CH and EXAA are too far apart (swiss_fresh_max_gap)."""
     target_date = _parse_target_date(args.target_date)
-    if not exaa_is_stale(target_date):
-        print(f"Swiss update: the EXAA of {target_date} is fresh; nothing to do.")
-        return 0
     config = PriceForecastConfig(market_area=args.market_area)
     engine = create_engine(resolve_database_uri(args.database_uri))
     with engine.connect() as conn:
@@ -1044,8 +1041,8 @@ def run_swiss_update(args: argparse.Namespace) -> int:
             params={"run_id": run.run_id},
         )
 
-    history = PriceForecastConfig(market_area=args.market_area, train_days=config.stale_swiss_train_days)
-    start, end = _delivery_bounds(target_date, config.stale_swiss_train_days)
+    history = PriceForecastConfig(market_area=args.market_area, train_days=config.swiss_train_days)
+    start, end = _delivery_bounds(target_date, config.swiss_train_days)
     swiss = load_swiss_price(engine, start, end)
     day_start = pd.Timestamp(target_date).tz_localize(BERLIN_TZ)
     target_hours = pd.date_range(day_start, day_start + pd.DateOffset(days=1), freq="h", inclusive="left").tz_convert("UTC")
@@ -1053,17 +1050,27 @@ def run_swiss_update(args: argparse.Namespace) -> int:
         print(f"Swiss update: the Swiss day-ahead price of {target_date} is not published yet.")
         return 0
     price, exaa, covariates, _ = load_oeds_inputs(engine, args.market_area, target_date, history)
-    level = stale_swiss_level(price, exaa, swiss, covariates, target_date, config)
+    if not exaa_is_stale(target_date) and exaa is not None:
+        # On fresh days only when Switzerland is not decoupled from the EXAA.
+        exaa_day = exaa[(exaa.index >= target_hours[0]) & (exaa.index < target_hours[-1] + pd.Timedelta(hours=1))]
+        gap = abs(swiss.reindex(target_hours).mean() - exaa_day.mean())
+        if gap > config.swiss_fresh_max_gap:
+            print(
+                f"Swiss update: CH and EXAA of {target_date} are {gap:.0f} EUR/MWh apart "
+                f"(more than {config.swiss_fresh_max_gap:.0f}); forecast unchanged."
+            )
+            return 0
+    level = swiss_level(price, exaa, swiss, covariates, target_date, config)
     if level is None:
         print(f"Swiss update: not enough data for the Swiss model of {target_date}; forecast unchanged.")
         return 0
 
-    # Hourly level `stale_swiss_weight` of the way to the Swiss model, quarter-hour
+    # Hourly level `swiss_weight` of the way to the Swiss model, quarter-hour
     # shape and quantile offsets unchanged.
     point["delivery_start_utc"] = pd.to_datetime(point["delivery_start_utc"], utc=True)
     hour = pd.DatetimeIndex(point["delivery_start_utc"]).floor("h")
     current = point["value_eur_mwh"].groupby(hour).transform("mean").to_numpy()
-    shift = pd.Series(config.stale_swiss_weight * (level.reindex(hour).to_numpy() - current), index=point["delivery_start_utc"])
+    shift = pd.Series(config.swiss_weight * (level.reindex(hour).to_numpy() - current), index=point["delivery_start_utc"])
     point["value_eur_mwh"] = point["value_eur_mwh"] + shift.to_numpy()
     quantiles["delivery_start_utc"] = pd.to_datetime(quantiles["delivery_start_utc"], utc=True)
     quantiles["value_eur_mwh"] = quantiles["value_eur_mwh"] + shift.reindex(quantiles["delivery_start_utc"]).to_numpy()
@@ -1092,7 +1099,7 @@ def run_swiss_update(args: argparse.Namespace) -> int:
     mark_previous_runs_superseded(engine, run_id, args.market_area, target_date, "day_ahead")
     print(
         f"Swiss update: hourly level moved by {shift.mean():+.1f} EUR/MWh on average "
-        f"(weight {config.stale_swiss_weight}), run_id={run_id} replaces {run.run_id}."
+        f"(weight {config.swiss_weight}), run_id={run_id} replaces {run.run_id}."
     )
     if args.submit:
         from scripts.submit_energy_arena import main as submit_energy_arena
