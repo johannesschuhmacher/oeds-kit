@@ -113,6 +113,25 @@ To open Grafana to the network (for example the KIT network), add
 (updates keep this file), run `docker compose up -d grafana` there and allow
 port 3006 in the host firewall. Anonymous viewers can then read the dashboards.
 
+Anonymous viewers can also send any SQL query through Grafana's query API, with
+the rights of the `readonly` role. That role is a member of `pg_read_all_data`,
+so it reads every schema. On a public site, replace this membership by grants
+on the schemas meant for the public, and leave out schemas under a licence
+(for example `epex_spot`):
+
+```sql
+REVOKE pg_read_all_data FROM readonly;
+GRANT USAGE ON SCHEMA entsoe_files TO readonly;
+GRANT SELECT ON ALL TABLES IN SCHEMA entsoe_files TO readonly;
+ALTER DEFAULT PRIVILEGES FOR ROLE opendata IN SCHEMA entsoe_files
+    GRANT SELECT ON TABLES TO readonly;
+-- repeat the last three lines for every public schema
+```
+
+Dashboards of one installation only, for example those of a public site, go
+into the directory named by `OEDS_GRAFANA_SITE_DASHBOARDS`; see
+`data/provisioning/grafana/site-dashboards/README.md`.
+
 ## Files you edit
 
 The managed installation lives in `/open_energy_data_server`:

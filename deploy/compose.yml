@@ -150,6 +150,7 @@ services:
       - ./data/provisioning/grafana/dashboardproviders:/etc/grafana/provisioning/dashboards:ro
       - ./data/provisioning/grafana/datasources:/etc/grafana/provisioning/datasources:ro
       - ./data/provisioning/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ${OEDS_GRAFANA_SITE_DASHBOARDS:-./data/provisioning/grafana/site-dashboards}:/var/lib/grafana/site-dashboards:ro
     networks:
       - netlocalhost
     ports:
