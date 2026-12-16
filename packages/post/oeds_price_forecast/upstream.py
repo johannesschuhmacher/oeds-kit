@@ -337,7 +337,7 @@ def stale_exaa_shift(
     return config.stale_spread_weight * float(spread.mean())
 
 
-def stale_swiss_level(
+def swiss_level(
     price: pd.Series,
     exaa: pd.Series,
     swiss: pd.Series,
@@ -345,21 +345,22 @@ def stale_swiss_level(
     target_date: date,
     config: PriceForecastConfig,
 ) -> pd.Series | None:
-    """Hourly SDAC level of a stale-EXAA day from the Swiss day-ahead price of that day.
+    """Hourly SDAC level of the target day from the Swiss day-ahead price of that day.
 
-    Gradient boosting (absolute error) learns SDAC - CH of each hour on the stale
-    days of the last `stale_swiss_train_days` days, from the Swiss price (level,
+    Gradient boosting (absolute error) learns SDAC - CH of each hour on the days of
+    the last `swiss_train_days` days with the same EXAA kind as the target day
+    (stale or fresh, `exaa_is_stale`), from the Swiss price (level,
     daily mean, gap to the EXAA, SDAC - CH of the day before), the EXAA of the day,
     the SDAC and SDAC - EXAA of the day before, the load forecast and the calendar.
     Returns CH + predicted SDAC - CH per UTC hour of the target day; None when the
-    Swiss price or the EXAA of the target day is incomplete or fewer than 50 stale
-    days can be trained on.
+    Swiss price or the EXAA of the target day is incomplete or fewer than 50 days
+    can be trained on.
     """
     from sklearn.ensemble import HistGradientBoostingRegressor
 
     end = (pd.Timestamp(target_date).tz_localize(BERLIN_TZ) + pd.DateOffset(days=1)).tz_convert("UTC")
     # 2 more days for the lags of the first training day
-    hours = pd.date_range(end - pd.Timedelta(days=config.stale_swiss_train_days + 2), end, freq="h", inclusive="left")
+    hours = pd.date_range(end - pd.Timedelta(days=config.swiss_train_days + 2), end, freq="h", inclusive="left")
 
     def hourly(series: pd.Series | None) -> pd.Series:
         clean = _as_utc_series(series, "value")
@@ -406,9 +407,9 @@ def stale_swiss_level(
     X["sdac_ch_d1_h"] = (sdac - ch).shift(24)
 
     y = sdac - ch
-    stale = day.map({d: exaa_is_stale(d.date()) for d in day.unique()}).astype(bool)
-    window = (day < target) & (day >= target - pd.Timedelta(days=config.stale_swiss_train_days))
-    train = (y.notna() & X["spread_d1"].notna() & stale & window).to_numpy()
+    same_kind = day.map({d: exaa_is_stale(d.date()) == exaa_is_stale(target_date) for d in day.unique()}).astype(bool)
+    window = (day < target) & (day >= target - pd.Timedelta(days=config.swiss_train_days))
+    train = (y.notna() & X["spread_d1"].notna() & same_kind & window).to_numpy()
     if train.sum() < 50 * 24:
         return None
     model = HistGradientBoostingRegressor(
