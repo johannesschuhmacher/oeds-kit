@@ -64,7 +64,9 @@ docker exec oeds-scheduler oeds-crawl powerplantmatching
 - `powerplants` is upserted on `source_id` in batches of 5000, so plants
   that disappear from the source stay in the table. `eic_geo_location` is
   replaced on every run.
-- The ENTSO-E availability map built after `entsoe_files` joins
-  `powerplantmatching.powerplants`.
+- The ENTSO-E availability map built after `entsoe_files` takes plant
+  locations from `eic_geo_location` and the country display points from
+  `powerplants`. `powerplants.eic_code` holds a set of codes as text
+  (`{'11WD43VIWXHOILLM'}`), so join on `eic_geo_location` to match one code.
 - Errors while downloading, writing or building the EIC mapping are logged,
   but the run does not fail.
