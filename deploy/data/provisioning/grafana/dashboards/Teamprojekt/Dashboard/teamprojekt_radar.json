@@ -1,0 +1,48 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "description": "Placeholder for the Teamprojekt dashboards (European energy supply radar). Panels are added step by step.",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "liveNow": false,
+  "panels": [
+    {
+      "description": "Placeholder without a query. This dashboard has no indicators yet.",
+      "gridPos": {
+        "h": 4,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "content": "**Work in progress.** This folder holds the dashboards of the Teamprojekt (European energy supply radar: gas and power resilience for DE, NL, IT, FR, ES, AT and the EU). Panels are added step by step.",
+        "mode": "markdown"
+      },
+      "title": "Work in progress",
+      "type": "text"
+    }
+  ],
+  "refresh": "",
+  "schemaVersion": 39,
+  "tags": [
+    "teamprojekt"
+  ],
+  "templating": {
+    "list": []
+  },
+  "time": {
+    "from": "now-2y",
+    "to": "now"
+  },
+  "timepicker": {},
+  "timezone": "",
+  "title": "Teamprojekt – Energy supply radar (work in progress)",
+  "uid": "teamprojekt-radar",
+  "version": 1,
+  "weekStart": ""
+}
