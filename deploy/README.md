@@ -132,6 +132,15 @@ Dashboards of one installation only, for example those of a public site, go
 into the directory named by `OEDS_GRAFANA_SITE_DASHBOARDS`; see
 `data/provisioning/grafana/site-dashboards/README.md`.
 
+Repository dashboards that one installation should not show, for example those
+of licensed data on a public site, are listed in `deploy/.env` as paths below
+`data/provisioning/grafana/dashboards`, separated by commas. The next update
+removes them from the installed copy, and Grafana deletes them:
+
+```
+OEDS_GRAFANA_HIDE_DASHBOARDS=Crawlers/epex_spot.json,Crawlers/energyforecast.json
+```
+
 ## Files you edit
 
 The managed installation lives in `/open_energy_data_server`:
