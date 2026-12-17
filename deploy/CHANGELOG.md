@@ -8,6 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- `OEDS_GRAFANA_HIDE_DASHBOARDS` in `deploy/.env` hides repository
+  dashboards on one installation, for example those of licensed data on a
+  public site.
 - Pin oeds-core 13b508d (crawlers registered as `oeds.crawlers` entry
   points), the crawler pack 7f4b4d1 (crawlers subclass upstream's
   BaseCrawler through KitCrawler, `oeds-crawl` command, failure alert mail
