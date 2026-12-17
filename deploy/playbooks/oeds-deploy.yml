@@ -208,6 +208,20 @@
         COMPOSE_PROJECT_NAME={{ oeds_compose_project_name }}
         OEDS_RUNTIME_DIR={{ oeds_runtime_dir }}
     no_log: true
+  # OEDS_GRAFANA_HIDE_DASHBOARDS in deploy/.env lists repository dashboards
+  # this host does not show, comma-separated paths below
+  # data/provisioning/grafana/dashboards (files or folders), for example the
+  # dashboards of licensed data on a public site.
+  - name: Remove the dashboards this host hides from the staged source
+    ansible.builtin.file:
+      path: "{{ oeds_repo_dir }}.next/deploy/data/provisioning/grafana/dashboards/{{ item }}"
+      state: absent
+    loop: >-
+      {{ ((oeds_saved_compose_env.content | default('') | b64decode).splitlines()
+          | select('match', 'OEDS_GRAFANA_HIDE_DASHBOARDS=')
+          | map('regex_replace', '^OEDS_GRAFANA_HIDE_DASHBOARDS=', '')
+          | join(',')).split(',') | map('trim') | select | list }}
+    when: "'..' not in item"
   - name: Build the crawler images
     block:
       - name: Build the crawler images while the current services keep running
