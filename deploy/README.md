@@ -141,6 +141,26 @@ removes them from the installed copy, and Grafana deletes them:
 OEDS_GRAFANA_HIDE_DASHBOARDS=Crawlers/epex_spot.json,Crawlers/energyforecast.json
 ```
 
+Settings of one installation for Grafana or pgAdmin, for example a login
+through an OpenID Connect provider and the public address, go into
+`runtime/grafana.env` (`GF_*` variables) and `runtime/pgadmin.env`
+(`PGADMIN_CONFIG_*` variables, each value a Python expression). Both files are
+optional, survive updates and hold client secrets, so never commit them:
+
+```
+# runtime/grafana.env
+GF_SERVER_ROOT_URL=https://oeds.example.org/
+GF_AUTH_GENERIC_OAUTH_ENABLED=true
+GF_AUTH_GENERIC_OAUTH_CLIENT_ID=...
+GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET=...
+
+# runtime/pgadmin.env
+PGADMIN_CONFIG_AUTHENTICATION_SOURCES=['oauth2', 'internal']
+PGADMIN_CONFIG_OAUTH2_CONFIG=[{'OAUTH2_NAME': 'sso', ...}]
+```
+
+Run `docker compose up -d grafana pgadmin` in `repo/deploy` after a change.
+
 ## Files you edit
 
 The managed installation lives in `/open_energy_data_server`:
@@ -151,6 +171,7 @@ The managed installation lives in `/open_energy_data_server`:
 | `repo/deploy/.env` | Compose project name, `OEDS_RUNTIME_DIR`, service passwords and port overrides (written by Ansible) |
 | `runtime/CRAWLER_CONFIG.yml` | Crawler settings, enable switches, schedules and `default.max_parallel_runs`; seeded from `deploy/CRAWLER_CONFIG.yml` on the first install |
 | `runtime/crawler/.env` | Source API keys; never commit this file |
+| `runtime/grafana.env`, `runtime/pgadmin.env` | Optional Grafana and pgAdmin settings of this installation, such as a single sign-on login |
 | `runtime/crawler/data/` | Downloads and crawler working files |
 | `runtime/logs/`, `runtime/crawler_admin_state/` | Logs (`logs/runs/` has one file per scheduled run) and admin run history |
 

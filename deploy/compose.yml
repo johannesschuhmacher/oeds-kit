@@ -102,6 +102,9 @@ services:
       PGADMIN_LISTEN_PORT: 80
       PGADMIN_CONFIG_UPGRADE_CHECK_ENABLED: "False"
       PGADMIN_SERVER_JSON_FILE: /pgadmin-etc/servers.json
+    env_file:
+      - path: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/pgadmin.env
+        required: false
     volumes:
       - pgadmin-varlib:/var/lib/pgadmin
       - ./data/provisioning/pgadmin/servers.json:/pgadmin-etc/servers.json:ro
@@ -145,6 +148,9 @@ services:
       GF_SECURITY_ADMIN_USER: opendata
       GF_SECURITY_ADMIN_PASSWORD: ${OEDS_GRAFANA_ADMIN_PASSWORD:-opendata}
       OEDS_READONLY_PASSWORD: ${OEDS_READONLY_PASSWORD:-readonly}
+    env_file:
+      - path: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/grafana.env
+        required: false
     volumes:
       - grafana-varlib:/var/lib/grafana
       - ./data/provisioning/grafana/dashboardproviders:/etc/grafana/provisioning/dashboards:ro
