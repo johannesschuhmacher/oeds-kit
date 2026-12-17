@@ -27,6 +27,7 @@ OEDS. The licence column shows what the crawler records in `public.metadata`;
 | [epex_spot](epex_spot.md) | EPEX SPOT market data (SFTP) | `epex_spot` | paid account | not stated |
 | [eurostat](eurostat.md) | Eurostat | `eurostat` | none | not stated |
 | [gie_agsi_alsi](gie_agsi_alsi.md) | GIE AGSI+ and ALSI | `gie_agsi_alsi` | free API key | not stated |
+| [jao_core](jao_core.md) | JAO publication tool, Core flow-based market coupling | `jao_core` | none | not stated |
 | [mastr](mastr.md) | Marktstammdatenregister | `mastr` | none | DL-DE/BY-2-0 |
 | [netztransparenz](netztransparenz.md) | Netztransparenz.de WebAPI | `netztransparenz` | OAuth2 client | not stated |
 | [open_meteo](open_meteo.md) | DWD ICON via Open-Meteo, 1-degree grid | `open_meteo` | none | CC BY 4.0 |
