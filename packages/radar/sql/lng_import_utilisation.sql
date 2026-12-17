@@ -5,8 +5,7 @@
 -- Gas indicators of the Energy Radar team project.
 
 -- LNG terminal utilisation (#86): send-out / technical send-out capacity.
--- Source: GIE ALSI in radar_gie. The free capacity feeds the LNG replacement scenario (#89).
--- Change db path //TODO
+-- Source: GIE ALSI in gie_agsi_alsi. The free capacity feeds the LNG replacement scenario (#89).
 
 CREATE SCHEMA IF NOT EXISTS radar;
 CREATE OR REPLACE VIEW radar.v_lng_utilisation AS
@@ -18,5 +17,5 @@ SELECT
     100 * lng_send_out_gwh_per_day / NULLIF(lng_send_out_capacity_gwh_per_day, 0) AS utilisation_pct,
     lng_send_out_capacity_gwh_per_day - lng_send_out_gwh_per_day AS free_capacity_gwh_d,
     status -- GIE data quality: C confirmed, E estimated, N no data
-FROM radar_gie.daily_inventory
+FROM gie_agsi_alsi.daily_inventory
 WHERE platform = 'alsi';
