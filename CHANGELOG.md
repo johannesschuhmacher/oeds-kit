@@ -11,6 +11,10 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- Grafana and pgAdmin read optional settings of one installation from
+  `runtime/grafana.env` and `runtime/pgadmin.env`, for example a single
+  sign-on login. Updates keep both files; `deploy/README.md` shows an example.
+
 - Grafana also provisions the directory `OEDS_GRAFANA_SITE_DASHBOARDS` from
   `deploy/.env` (default: the empty `site-dashboards/`), for dashboards of one
   installation such as a public site. `deploy/README.md` explains how to
