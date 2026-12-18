@@ -93,7 +93,7 @@ services:
       start_period: 120s
 
   pgadmin:
-    image: dpage/pgadmin4:9.14
+    image: dpage/pgadmin4:9.20
     container_name: pgadmin
     restart: always
     environment:
@@ -118,7 +118,7 @@ services:
         condition: service_healthy
 
   open-postgrest:
-    image: postgrest/postgrest:v14.10
+    image: postgrest/postgrest:v14.18
     container_name: postgrest
     restart: always
     environment:
@@ -134,7 +134,7 @@ services:
         condition: service_healthy
 
   grafana:
-    image: grafana/grafana-oss:13.0.1
+    image: grafana/grafana:13.0.15
     container_name: grafana
     restart: always
     depends_on:
