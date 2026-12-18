@@ -35,9 +35,9 @@
 
     oeds_uninstall_image_names:
       - timescale/timescaledb-ha:pg18.3-ts2.26.3-oss
-      - dpage/pgadmin4:9.14
-      - postgrest/postgrest:v14.10
-      - grafana/grafana-oss:13.0.1
+      - dpage/pgadmin4:9.20
+      - postgrest/postgrest:v14.18
+      - grafana/grafana:13.0.15
   tasks:
     - name: Validate uninstall target paths
       ansible.builtin.assert:
