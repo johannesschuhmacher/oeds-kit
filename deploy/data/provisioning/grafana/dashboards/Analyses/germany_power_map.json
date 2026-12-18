@@ -26,7 +26,7 @@
       "id": 1,
       "type": "geomap",
       "title": "Large power plants and cross-border flows",
-      "description": "Plants from the Marktstammdatenregister (MaStR) with at least the selected net capacity (variable 'Minimum capacity', 10 MW and more): units in operation of one technology at one MaStR location. Marker area is proportional to the net capacity. Nuclear: the plants closed in 2021 to 2023. MaStR publishes no coordinates for combustion units; they are placed with powerplantmatching (via the MaStR unit number) or, failing that, at the centre of their district (see 'Location' in the tooltip).\n\nArrows: net physical flow between Germany and each neighbour (ENTSO-E), mean of the neighbour's last complete hour at or before the end of the time range; a label names the hour if it is older than that of other borders. Red points out of Germany (export), blue into Germany (import).",
+      "description": "Plants from the Marktstammdatenregister (MaStR) with at least the selected net capacity (variable 'Minimum capacity', 10 MW and more): units in operation of one technology at one MaStR location. Marker area is proportional to the net capacity. Other: oil, biomass and other fuels. Nuclear: the plants closed in 2021 to 2023. MaStR publishes no coordinates for combustion units; they are placed with powerplantmatching (via the MaStR unit number) or, failing that, at the centre of their district (see 'Location' in the tooltip).\n\nArrows: net physical flow between Germany and each neighbour (ENTSO-E), mean of the neighbour's last complete hour at or before the end of the time range (hours in the table). Red points out of Germany (export), blue into Germany (import).",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "P6EAA63344BCC9F38"
@@ -53,57 +53,41 @@
             {
               "type": "value",
               "options": {
-                "Lignite": {
-                  "color": "#8c564b",
+                "Wind": {
+                  "color": "#73a7f5",
                   "index": 0
                 },
-                "Hard coal": {
-                  "color": "#4d4d4d",
+                "Solar": {
+                  "color": "#f5d33f",
                   "index": 1
                 },
-                "Gas": {
-                  "color": "#ff7f0e",
+                "Hydro and pumped storage": {
+                  "color": "#3fc7b4",
                   "index": 2
                 },
-                "Oil": {
-                  "color": "#000000",
+                "Battery": {
+                  "color": "#ff7eb0",
                   "index": 3
                 },
-                "Nuclear (closed)": {
-                  "color": "#d62728",
+                "Gas": {
+                  "color": "#ff9a3c",
                   "index": 4
                 },
-                "Hydro": {
-                  "color": "#08519c",
+                "Hard coal": {
+                  "color": "#c8c8c8",
                   "index": 5
                 },
-                "Pumped storage": {
-                  "color": "#6a51a3",
+                "Lignite": {
+                  "color": "#a8683d",
                   "index": 6
                 },
-                "Battery storage": {
-                  "color": "#e377c2",
+                "Nuclear (closed)": {
+                  "color": "#b58cff",
                   "index": 7
                 },
-                "Biomass": {
-                  "color": "#2ca02c",
-                  "index": 8
-                },
-                "Solar": {
-                  "color": "#ffd23f",
-                  "index": 9
-                },
-                "Wind onshore": {
-                  "color": "#6baed6",
-                  "index": 10
-                },
-                "Wind offshore": {
-                  "color": "#17becf",
-                  "index": 11
-                },
                 "Other": {
-                  "color": "#a0a0a0",
-                  "index": 12
+                  "color": "#7a7a7a",
+                  "index": 8
                 }
               }
             },
@@ -111,11 +95,11 @@
               "type": "value",
               "options": {
                 "Export": {
-                  "color": "#c4162a",
+                  "color": "#f2495c",
                   "index": 0
                 },
                 "Import": {
-                  "color": "#1f60c4",
+                  "color": "#5794f2",
                   "index": 1
                 }
               }
@@ -211,13 +195,33 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Direction"
+            },
+            "properties": [
+              {
+                "id": "custom.hideFrom",
+                "value": {
+                  "legend": true,
+                  "tooltip": true,
+                  "viz": false
+                }
+              }
+            ]
           }
         ]
       },
       "options": {
         "basemap": {
-          "name": "OpenStreetMap",
-          "type": "osm-standard"
+          "type": "xyz",
+          "name": "Dark Gray Canvas",
+          "config": {
+            "url": "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+            "attribution": "Esri, HERE, Garmin, © OpenStreetMap contributors"
+          }
         },
         "controls": {
           "mouseWheelZoom": false,
@@ -234,7 +238,7 @@
             "config": {
               "showLegend": true,
               "style": {
-                "opacity": 0.65,
+                "opacity": 0.85,
                 "rotation": {
                   "fixed": 0,
                   "max": 360,
@@ -285,7 +289,7 @@
             "config": {
               "showLegend": true,
               "style": {
-                "opacity": 0.9,
+                "opacity": 1,
                 "rotation": {
                   "field": "arrow_angle",
                   "fixed": 0,
@@ -302,18 +306,18 @@
                   "vertical": "center"
                 },
                 "textConfig": {
-                  "fontSize": 14,
+                  "fontSize": 13,
                   "offsetX": 0,
-                  "offsetY": 26,
+                  "offsetY": 20,
                   "textAlign": "center",
                   "textBaseline": "middle"
                 },
                 "color": {
                   "field": "Direction",
-                  "fixed": "dark-red"
+                  "fixed": "white"
                 },
                 "size": {
-                  "fixed": 34,
+                  "fixed": 26,
                   "min": 2,
                   "max": 40
                 },
@@ -356,7 +360,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "-- Plants of at least 10 MW from mastr_plant_map.plants (refreshed after each\n-- mastr run by oeds-post refresh mastr-plant-map), from the selected minimum\n-- capacity. The marker area is proportional to the net capacity\n-- (size = square root of MW).\nSELECT technology AS \"Technology\", name AS \"Name\",\n       round(capacity_mw::numeric, 1) AS \"Net capacity [MW]\", unit_count AS \"Units\",\n       location_source AS \"Location\", sqrt(capacity_mw) AS size, lat, lon\nFROM mastr_plant_map.plants\nWHERE capacity_mw >= $min_mw\nORDER BY capacity_mw DESC;",
+          "rawSql": "-- Plants of at least 10 MW from mastr_plant_map.plants (refreshed after each\n-- mastr run by oeds-post refresh mastr-plant-map), from the selected minimum\n-- capacity. The marker area is proportional to the net capacity\n-- (size = square root of MW).\nSELECT CASE\n         WHEN technology IN ('Wind onshore', 'Wind offshore') THEN 'Wind'\n         WHEN technology IN ('Hydro', 'Pumped storage') THEN 'Hydro and pumped storage'\n         WHEN technology = 'Battery storage' THEN 'Battery'\n         WHEN technology IN ('Oil', 'Biomass', 'Other') THEN 'Other'\n         ELSE technology END AS \"Technology\", technology AS \"Type\", name AS \"Name\",\n       round(capacity_mw::numeric, 1) AS \"Net capacity [MW]\", unit_count AS \"Units\",\n       location_source AS \"Location\", sqrt(capacity_mw) AS size, lat, lon\nFROM mastr_plant_map.plants\nWHERE capacity_mw >= $min_mw\nORDER BY capacity_mw DESC;",
           "refId": "A"
         },
         {
@@ -367,7 +371,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "-- Net physical flow between Germany and each neighbour: mean of the\n-- neighbour's last complete hour at or before the end of the time range.\n-- ENTSO-E publishes some borders hours later than others; the label names\n-- the hour if it is more than two hours older than the newest one. Positive = export from Germany. The arrow sits just beyond\n-- the border and points out of Germany for exports, into Germany for imports.\nWITH border(neighbour, lat, lon) AS (\n  VALUES ('DK', 55.15, 9.3), ('PL', 52.4, 15.05), ('CZ', 50.1, 13.1), ('AT', 47.45, 13.0),\n         ('CH', 47.35, 8.4), ('FR', 48.65, 7.55), ('LU', 49.7, 6.05), ('BE', 50.4, 5.85),\n         ('NL', 52.3, 6.4), ('NO', 54.85, 7.6), ('SE', 54.95, 12.6)\n), quarter AS (\n  SELECT \"DateTime(UTC)\" AS ts,\n         CASE WHEN \"OutAreaDisplayName\" = 'Germany (DE)' THEN \"InAreaMapCode\" ELSE \"OutAreaMapCode\" END AS neighbour,\n         CASE WHEN \"OutAreaDisplayName\" = 'Germany (DE)' THEN 1 ELSE -1 END * \"Flow[MW]\" AS export_mw\n  FROM entsoe_files.\"PhysicalFlows\"\n  WHERE \"DateTime(UTC)\" > $__timeTo()::timestamptz - interval '2 days'\n    AND \"DateTime(UTC)\" <= $__timeTo()\n    AND (\"OutAreaDisplayName\" = 'Germany (DE)' OR \"InAreaDisplayName\" = 'Germany (DE)')\n), hourly AS (\n  -- Complete hours: four quarter-hours in both directions.\n  SELECT date_trunc('hour', ts) AS hour, neighbour, SUM(export_mw) / 4 AS export_mw\n  FROM quarter\n  GROUP BY 1, 2\n  HAVING COUNT(*) = 8\n), latest AS (\n  SELECT DISTINCT ON (neighbour) neighbour, hour, export_mw, MAX(hour) OVER () AS newest_hour\n  FROM hourly\n  ORDER BY neighbour, hour DESC\n)\nSELECT l.neighbour AS \"Neighbour\",\n       round((l.export_mw / 1000)::numeric, 2) AS \"Net export [GW]\",\n       to_char(l.hour, 'YYYY-MM-DD HH24:MI') || ' UTC' AS \"Hour\",\n       CASE WHEN l.export_mw >= 0 THEN 'Export' ELSE 'Import' END AS \"Direction\",\n       to_char(abs(l.export_mw) / 1000, 'FM990.0') || ' GW'\n         || CASE WHEN l.hour < l.newest_hour - interval '2 hours' THEN to_char(l.hour, ' (MM-DD HH24:MI)') ELSE '' END AS label,\n       b.lat, b.lon,\n       -- Bearing from the centre of Germany to the border point, clockwise from north.\n       degrees(atan2((b.lon - 10.45) * cos(radians(51.16)), b.lat - 51.16))\n         + CASE WHEN l.export_mw >= 0 THEN 0 ELSE 180 END AS arrow_angle\nFROM latest l JOIN border b USING (neighbour)\nORDER BY l.export_mw DESC;",
+          "rawSql": "-- Net physical flow between Germany and each neighbour: mean of the\n-- neighbour's last complete hour at or before the end of the time range.\n-- ENTSO-E publishes some borders hours later than others (see the table).\n-- Positive = export from Germany. The arrow sits just beyond\n-- the border and points out of Germany for exports, into Germany for imports.\nWITH border(neighbour, lat, lon) AS (\n  VALUES ('DK', 55.15, 9.3), ('PL', 52.4, 15.05), ('CZ', 50.1, 13.1), ('AT', 47.45, 13.0),\n         ('CH', 47.35, 8.4), ('FR', 48.65, 7.55), ('LU', 49.7, 6.05), ('BE', 50.4, 5.85),\n         ('NL', 52.3, 6.4), ('NO', 54.85, 7.6), ('SE', 54.95, 12.6)\n), quarter AS (\n  SELECT \"DateTime(UTC)\" AS ts,\n         CASE WHEN \"OutAreaDisplayName\" = 'Germany (DE)' THEN \"InAreaMapCode\" ELSE \"OutAreaMapCode\" END AS neighbour,\n         CASE WHEN \"OutAreaDisplayName\" = 'Germany (DE)' THEN 1 ELSE -1 END * \"Flow[MW]\" AS export_mw\n  FROM entsoe_files.\"PhysicalFlows\"\n  WHERE \"DateTime(UTC)\" > $__timeTo()::timestamptz - interval '2 days'\n    AND \"DateTime(UTC)\" <= $__timeTo()\n    AND (\"OutAreaDisplayName\" = 'Germany (DE)' OR \"InAreaDisplayName\" = 'Germany (DE)')\n), hourly AS (\n  -- Complete hours: four quarter-hours in both directions.\n  SELECT date_trunc('hour', ts) AS hour, neighbour, SUM(export_mw) / 4 AS export_mw\n  FROM quarter\n  GROUP BY 1, 2\n  HAVING COUNT(*) = 8\n), latest AS (\n  SELECT DISTINCT ON (neighbour) neighbour, hour, export_mw\n  FROM hourly\n  ORDER BY neighbour, hour DESC\n)\nSELECT l.neighbour AS \"Neighbour\",\n       round((l.export_mw / 1000)::numeric, 2) AS \"Net export [GW]\",\n       to_char(l.hour, 'YYYY-MM-DD HH24:MI') || ' UTC' AS \"Hour\",\n       CASE WHEN l.export_mw >= 0 THEN 'Export' ELSE 'Import' END AS \"Direction\",\n       to_char(abs(l.export_mw) / 1000, 'FM990.0') || ' GW' AS label,\n       b.lat, b.lon,\n       -- Bearing from the centre of Germany to the border point, clockwise from north.\n       degrees(atan2((b.lon - 10.45) * cos(radians(51.16)), b.lat - 51.16))\n         + CASE WHEN l.export_mw >= 0 THEN 0 ELSE 180 END AS arrow_angle\nFROM latest l JOIN border b USING (neighbour)\nORDER BY l.export_mw DESC;",
           "refId": "B"
         }
       ]
@@ -461,11 +465,11 @@
                   "mode": "absolute",
                   "steps": [
                     {
-                      "color": "#1f60c4",
+                      "color": "#5794f2",
                       "value": null
                     },
                     {
-                      "color": "#c4162a",
+                      "color": "#f2495c",
                       "value": 0
                     }
                   ]
@@ -495,7 +499,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "-- Net physical flow between Germany and each neighbour: mean of the\n-- neighbour's last complete hour at or before the end of the time range.\n-- ENTSO-E publishes some borders hours later than others; the label names\n-- the hour if it is more than two hours older than the newest one. Positive = export from Germany. The arrow sits just beyond\n-- the border and points out of Germany for exports, into Germany for imports.\nWITH border(neighbour, lat, lon) AS (\n  VALUES ('DK', 55.15, 9.3), ('PL', 52.4, 15.05), ('CZ', 50.1, 13.1), ('AT', 47.45, 13.0),\n         ('CH', 47.35, 8.4), ('FR', 48.65, 7.55), ('LU', 49.7, 6.05), ('BE', 50.4, 5.85),\n         ('NL', 52.3, 6.4), ('NO', 54.85, 7.6), ('SE', 54.95, 12.6)\n), quarter AS (\n  SELECT \"DateTime(UTC)\" AS ts,\n         CASE WHEN \"OutAreaDisplayName\" = 'Germany (DE)' THEN \"InAreaMapCode\" ELSE \"OutAreaMapCode\" END AS neighbour,\n         CASE WHEN \"OutAreaDisplayName\" = 'Germany (DE)' THEN 1 ELSE -1 END * \"Flow[MW]\" AS export_mw\n  FROM entsoe_files.\"PhysicalFlows\"\n  WHERE \"DateTime(UTC)\" > $__timeTo()::timestamptz - interval '2 days'\n    AND \"DateTime(UTC)\" <= $__timeTo()\n    AND (\"OutAreaDisplayName\" = 'Germany (DE)' OR \"InAreaDisplayName\" = 'Germany (DE)')\n), hourly AS (\n  -- Complete hours: four quarter-hours in both directions.\n  SELECT date_trunc('hour', ts) AS hour, neighbour, SUM(export_mw) / 4 AS export_mw\n  FROM quarter\n  GROUP BY 1, 2\n  HAVING COUNT(*) = 8\n), latest AS (\n  SELECT DISTINCT ON (neighbour) neighbour, hour, export_mw, MAX(hour) OVER () AS newest_hour\n  FROM hourly\n  ORDER BY neighbour, hour DESC\n)\nSELECT l.neighbour AS \"Neighbour\",\n       round((l.export_mw / 1000)::numeric, 2) AS \"Net export [GW]\",\n       to_char(l.hour, 'YYYY-MM-DD HH24:MI') || ' UTC' AS \"Hour\",\n       CASE WHEN l.export_mw >= 0 THEN 'Export' ELSE 'Import' END AS \"Direction\",\n       to_char(abs(l.export_mw) / 1000, 'FM990.0') || ' GW'\n         || CASE WHEN l.hour < l.newest_hour - interval '2 hours' THEN to_char(l.hour, ' (MM-DD HH24:MI)') ELSE '' END AS label,\n       b.lat, b.lon,\n       -- Bearing from the centre of Germany to the border point, clockwise from north.\n       degrees(atan2((b.lon - 10.45) * cos(radians(51.16)), b.lat - 51.16))\n         + CASE WHEN l.export_mw >= 0 THEN 0 ELSE 180 END AS arrow_angle\nFROM latest l JOIN border b USING (neighbour)\nORDER BY l.export_mw DESC;",
+          "rawSql": "-- Net physical flow between Germany and each neighbour: mean of the\n-- neighbour's last complete hour at or before the end of the time range.\n-- ENTSO-E publishes some borders hours later than others (see the table).\n-- Positive = export from Germany. The arrow sits just beyond\n-- the border and points out of Germany for exports, into Germany for imports.\nWITH border(neighbour, lat, lon) AS (\n  VALUES ('DK', 55.15, 9.3), ('PL', 52.4, 15.05), ('CZ', 50.1, 13.1), ('AT', 47.45, 13.0),\n         ('CH', 47.35, 8.4), ('FR', 48.65, 7.55), ('LU', 49.7, 6.05), ('BE', 50.4, 5.85),\n         ('NL', 52.3, 6.4), ('NO', 54.85, 7.6), ('SE', 54.95, 12.6)\n), quarter AS (\n  SELECT \"DateTime(UTC)\" AS ts,\n         CASE WHEN \"OutAreaDisplayName\" = 'Germany (DE)' THEN \"InAreaMapCode\" ELSE \"OutAreaMapCode\" END AS neighbour,\n         CASE WHEN \"OutAreaDisplayName\" = 'Germany (DE)' THEN 1 ELSE -1 END * \"Flow[MW]\" AS export_mw\n  FROM entsoe_files.\"PhysicalFlows\"\n  WHERE \"DateTime(UTC)\" > $__timeTo()::timestamptz - interval '2 days'\n    AND \"DateTime(UTC)\" <= $__timeTo()\n    AND (\"OutAreaDisplayName\" = 'Germany (DE)' OR \"InAreaDisplayName\" = 'Germany (DE)')\n), hourly AS (\n  -- Complete hours: four quarter-hours in both directions.\n  SELECT date_trunc('hour', ts) AS hour, neighbour, SUM(export_mw) / 4 AS export_mw\n  FROM quarter\n  GROUP BY 1, 2\n  HAVING COUNT(*) = 8\n), latest AS (\n  SELECT DISTINCT ON (neighbour) neighbour, hour, export_mw\n  FROM hourly\n  ORDER BY neighbour, hour DESC\n)\nSELECT l.neighbour AS \"Neighbour\",\n       round((l.export_mw / 1000)::numeric, 2) AS \"Net export [GW]\",\n       to_char(l.hour, 'YYYY-MM-DD HH24:MI') || ' UTC' AS \"Hour\",\n       CASE WHEN l.export_mw >= 0 THEN 'Export' ELSE 'Import' END AS \"Direction\",\n       to_char(abs(l.export_mw) / 1000, 'FM990.0') || ' GW' AS label,\n       b.lat, b.lon,\n       -- Bearing from the centre of Germany to the border point, clockwise from north.\n       degrees(atan2((b.lon - 10.45) * cos(radians(51.16)), b.lat - 51.16))\n         + CASE WHEN l.export_mw >= 0 THEN 0 ELSE 180 END AS arrow_angle\nFROM latest l JOIN border b USING (neighbour)\nORDER BY l.export_mw DESC;",
           "refId": "B"
         }
       ],
@@ -539,57 +543,41 @@
             {
               "type": "value",
               "options": {
-                "Lignite": {
-                  "color": "#8c564b",
+                "Wind": {
+                  "color": "#73a7f5",
                   "index": 0
                 },
-                "Hard coal": {
-                  "color": "#4d4d4d",
+                "Solar": {
+                  "color": "#f5d33f",
                   "index": 1
                 },
-                "Gas": {
-                  "color": "#ff7f0e",
+                "Hydro and pumped storage": {
+                  "color": "#3fc7b4",
                   "index": 2
                 },
-                "Oil": {
-                  "color": "#000000",
+                "Battery": {
+                  "color": "#ff7eb0",
                   "index": 3
                 },
-                "Nuclear (closed)": {
-                  "color": "#d62728",
+                "Gas": {
+                  "color": "#ff9a3c",
                   "index": 4
                 },
-                "Hydro": {
-                  "color": "#08519c",
+                "Hard coal": {
+                  "color": "#c8c8c8",
                   "index": 5
                 },
-                "Pumped storage": {
-                  "color": "#6a51a3",
+                "Lignite": {
+                  "color": "#a8683d",
                   "index": 6
                 },
-                "Battery storage": {
-                  "color": "#e377c2",
+                "Nuclear (closed)": {
+                  "color": "#b58cff",
                   "index": 7
                 },
-                "Biomass": {
-                  "color": "#2ca02c",
-                  "index": 8
-                },
-                "Solar": {
-                  "color": "#ffd23f",
-                  "index": 9
-                },
-                "Wind onshore": {
-                  "color": "#6baed6",
-                  "index": 10
-                },
-                "Wind offshore": {
-                  "color": "#17becf",
-                  "index": 11
-                },
                 "Other": {
-                  "color": "#a0a0a0",
-                  "index": 12
+                  "color": "#7a7a7a",
+                  "index": 8
                 }
               }
             }
@@ -631,7 +619,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT technology AS \"Technology\", round((SUM(capacity_mw) / 1000)::numeric, 1) AS \"Net capacity [GW]\"\nFROM mastr_plant_map.plants\nWHERE capacity_mw >= $min_mw\nGROUP BY technology\nORDER BY 2 DESC;",
+          "rawSql": "SELECT CASE\n         WHEN technology IN ('Wind onshore', 'Wind offshore') THEN 'Wind'\n         WHEN technology IN ('Hydro', 'Pumped storage') THEN 'Hydro and pumped storage'\n         WHEN technology = 'Battery storage' THEN 'Battery'\n         WHEN technology IN ('Oil', 'Biomass', 'Other') THEN 'Other'\n         ELSE technology END AS \"Technology\", round((SUM(capacity_mw) / 1000)::numeric, 1) AS \"Net capacity [GW]\"\nFROM mastr_plant_map.plants\nWHERE capacity_mw >= $min_mw\nGROUP BY 1\nORDER BY 2 DESC;",
           "refId": "A"
         }
       ]
@@ -729,8 +717,12 @@
       },
       "options": {
         "basemap": {
-          "name": "OpenStreetMap",
-          "type": "osm-standard"
+          "type": "xyz",
+          "name": "Dark Gray Canvas",
+          "config": {
+            "url": "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+            "attribution": "Esri, HERE, Garmin, © OpenStreetMap contributors"
+          }
         },
         "controls": {
           "mouseWheelZoom": false,
@@ -776,8 +768,8 @@
                 "size": {
                   "field": "size",
                   "fixed": 5,
-                  "min": 4,
-                  "max": 22
+                  "min": 3,
+                  "max": 14
                 }
               }
             },
