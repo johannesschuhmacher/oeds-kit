@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: Frederik Eickenbusch
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Wie deploy/data/provisioning/grafana/dashboardproviders/opendata.yml, aber mit
+# allowUiUpdates: true, damit lokal bearbeitete Dashboards gespeichert und dann
+# exportiert werden können. Nur für die lokale Grafana.
+apiVersion: 1
+providers:
+  - name: opendata
+    orgId: 1
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards
+      foldersFromFilesStructure: true
