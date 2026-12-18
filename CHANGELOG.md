@@ -12,8 +12,9 @@ The former module repositories keep their own history in
 ## Unreleased
 
 - New dashboard "Germany – Large power plants and cross-border flows"
-  (`Analyses/germany_power_map.json`): MaStR plants of at least 10 MW on a
-  map, coloured by technology, area by net capacity; arrows with the net
+  (`Analyses/germany_power_map.json`): MaStR plants on a map from a selectable
+  minimum capacity (10, 50, 100 or 300 MW, default 50), coloured by
+  technology, area by net capacity; arrows with the net
   physical flow to each neighbour in its last complete hour (ENTSO-E); and the
   utilisation of units of at least 100 MW from ENTSO-E's output per generation
   unit, matched to the MaStR by EIC code. The plant tables (schema

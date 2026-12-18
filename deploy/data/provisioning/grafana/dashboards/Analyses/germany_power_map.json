@@ -26,7 +26,7 @@
       "id": 1,
       "type": "geomap",
       "title": "Large power plants and cross-border flows",
-      "description": "Plants of at least 10 MW net capacity from the Marktstammdatenregister (MaStR): units in operation of one technology at one MaStR location. Marker area is proportional to the net capacity. Nuclear: the plants closed in 2021 to 2023. MaStR publishes no coordinates for combustion units; they are placed with powerplantmatching (via the MaStR unit number) or, failing that, at the centre of their district (see 'Location' in the tooltip).\n\nArrows: net physical flow between Germany and each neighbour (ENTSO-E), mean of the neighbour's last complete hour at or before the end of the time range; a label names the hour if it is older than that of other borders. Red points out of Germany (export), blue into Germany (import).",
+      "description": "Plants from the Marktstammdatenregister (MaStR) with at least the selected net capacity (variable 'Minimum capacity', 10 MW and more): units in operation of one technology at one MaStR location. Marker area is proportional to the net capacity. Nuclear: the plants closed in 2021 to 2023. MaStR publishes no coordinates for combustion units; they are placed with powerplantmatching (via the MaStR unit number) or, failing that, at the centre of their district (see 'Location' in the tooltip).\n\nArrows: net physical flow between Germany and each neighbour (ENTSO-E), mean of the neighbour's last complete hour at or before the end of the time range; a label names the hour if it is older than that of other borders. Red points out of Germany (export), blue into Germany (import).",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "P6EAA63344BCC9F38"
@@ -264,7 +264,7 @@
                   "field": "size",
                   "fixed": 5,
                   "min": 2,
-                  "max": 24
+                  "max": 14
                 }
               }
             },
@@ -356,7 +356,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "-- Plants of at least 10 MW from mastr_plant_map.plants (refreshed after each\n-- mastr run by oeds-post refresh mastr-plant-map). The marker area is\n-- proportional to the net capacity (size = square root of MW).\nSELECT technology AS \"Technology\", name AS \"Name\",\n       round(capacity_mw::numeric, 1) AS \"Net capacity [MW]\", unit_count AS \"Units\",\n       location_source AS \"Location\", sqrt(capacity_mw) AS size, lat, lon\nFROM mastr_plant_map.plants\nORDER BY capacity_mw DESC;",
+          "rawSql": "-- Plants of at least 10 MW from mastr_plant_map.plants (refreshed after each\n-- mastr run by oeds-post refresh mastr-plant-map), from the selected minimum\n-- capacity. The marker area is proportional to the net capacity\n-- (size = square root of MW).\nSELECT technology AS \"Technology\", name AS \"Name\",\n       round(capacity_mw::numeric, 1) AS \"Net capacity [MW]\", unit_count AS \"Units\",\n       location_source AS \"Location\", sqrt(capacity_mw) AS size, lat, lon\nFROM mastr_plant_map.plants\nWHERE capacity_mw >= $min_mw\nORDER BY capacity_mw DESC;",
           "refId": "A"
         },
         {
@@ -518,7 +518,7 @@
       "id": 4,
       "type": "barchart",
       "title": "Net capacity of the plants on the map [GW]",
-      "description": "Sum over the plants of at least 10 MW shown on the map; smaller units are not included.",
+      "description": "Sum over the plants shown on the map (at least the selected minimum capacity).",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "P6EAA63344BCC9F38"
@@ -631,7 +631,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "SELECT technology AS \"Technology\", round((SUM(capacity_mw) / 1000)::numeric, 1) AS \"Net capacity [GW]\"\nFROM mastr_plant_map.plants\nGROUP BY technology\nORDER BY 2 DESC;",
+          "rawSql": "SELECT technology AS \"Technology\", round((SUM(capacity_mw) / 1000)::numeric, 1) AS \"Net capacity [GW]\"\nFROM mastr_plant_map.plants\nWHERE capacity_mw >= $min_mw\nGROUP BY technology\nORDER BY 2 DESC;",
           "refId": "A"
         }
       ]
@@ -926,7 +926,43 @@
     "map"
   ],
   "templating": {
-    "list": []
+    "list": [
+      {
+        "name": "min_mw",
+        "label": "Minimum capacity [MW]",
+        "type": "custom",
+        "query": "10,50,100,300",
+        "current": {
+          "text": "50",
+          "value": "50"
+        },
+        "options": [
+          {
+            "text": "10",
+            "value": "10",
+            "selected": false
+          },
+          {
+            "text": "50",
+            "value": "50",
+            "selected": true
+          },
+          {
+            "text": "100",
+            "value": "100",
+            "selected": false
+          },
+          {
+            "text": "300",
+            "value": "300",
+            "selected": false
+          }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false
+      }
+    ]
   },
   "time": {
     "from": "now-24h",
