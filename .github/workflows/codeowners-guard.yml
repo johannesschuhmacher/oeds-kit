@@ -1,0 +1,25 @@
+# SPDX-FileCopyrightText: Johannes Schuhmacher
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# On main, .github/CODEOWNERS makes the maintainer's review mandatory. The branch
+# studierende has its own CODEOWNERS without owners, so a PR from studierende into
+# main would carry that change along. This check turns red when a PR into main
+# changes the file, so it is not merged by accident.
+
+name: CODEOWNERS guard
+
+on:
+  pull_request:
+    branches: [main]
+    paths: [".github/CODEOWNERS"]
+
+permissions: {}
+
+jobs:
+  codeowners-unchanged:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error file=.github/CODEOWNERS::This PR changes .github/CODEOWNERS. On main it must keep '* @johannesschuhmacher'."
+          exit 1
