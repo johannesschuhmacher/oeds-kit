@@ -11,6 +11,10 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- Crawlers retry HTTP 527 (a Cloudflare error between edge and origin) like
+  other temporary server errors. The ENTSO-E Web API answered one request of
+  `entsoe_api:load_forecast_versions` with 527, and the whole run failed.
+
 - Grafana and pgAdmin read optional settings of one installation from
   `runtime/grafana.env` and `runtime/pgadmin.env`, for example a single
   sign-on login. Updates keep both files; `deploy/README.md` shows an example.

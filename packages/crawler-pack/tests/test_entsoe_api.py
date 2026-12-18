@@ -54,8 +54,9 @@ def test_load_forecast_versions_are_stored_per_country_in_their_own_table(monkey
     assert calls == [("FR", "load_forecast_versions"), ("BE", "load_forecast_versions")]
 
 
-def test_entsoe_clients_retry_http_599(monkeypatch):
-    # intern, 2026-11-27: one 599 answer failed the whole load_forecast_versions run.
+def test_entsoe_clients_retry_http_599_and_527(monkeypatch):
+    # intern, 2026-11-27 (599) and 2026-12-17 (527): one such answer failed
+    # the whole load_forecast_versions run.
     def fake_init(self, crawler_name, config):
         self.config = config
         self.schema_name = crawler_name
@@ -68,6 +69,7 @@ def test_entsoe_clients_retry_http_599(monkeypatch):
     for client in (crawler.pandas_client, crawler.raw_client):
         retry = client.session.get_adapter("https://web-api.tp.entsoe.eu/api").max_retries
         assert 599 in retry.status_forcelist
+        assert 527 in retry.status_forcelist
         assert retry.total >= 1
 
 
