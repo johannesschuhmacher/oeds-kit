@@ -21,6 +21,7 @@ crawlers have written source tables.
 - gapfilling
 - price forecasting
 - ENTSO-E availability map refresh
+- MaStR plant map refresh (large German plants for the Germany map dashboard)
 - derived SQL refresh tools
 - Energy Arena submission of the price forecast
 - stable `oeds-post` CLI
@@ -30,6 +31,7 @@ crawlers have written source tables.
 ```powershell
 oeds-post gapfill entsoe-files
 oeds-post refresh entsoe-availability-map
+oeds-post refresh mastr-plant-map
 oeds-post forecast day-ahead-price
 oeds-post backfill entsoe-unavailability
 oeds-post submit energy-arena

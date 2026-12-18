@@ -15,6 +15,7 @@ from typing import Sequence
 COMMANDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "gapfill entsoe-files": ("scripts.gapfill_timeseries", ("--job", "entsoe_files")),
     "refresh entsoe-availability-map": ("scripts.refresh_entsoe_availability_map", ()),
+    "refresh mastr-plant-map": ("scripts.refresh_mastr_plant_map", ()),
     "forecast day-ahead-price": ("scripts.run_price_forecast", ()),
     "backfill entsoe-unavailability": ("scripts.backfill_entsoe_unavailability", ()),
     "submit energy-arena": ("scripts.submit_energy_arena", ()),

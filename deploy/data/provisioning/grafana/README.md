@@ -17,7 +17,10 @@ a Grafana folder:
   accuracy and negative price views, and ENTSO-E power plants and
   availability. Its plant maps need the `powerplantmatching` crawler, its
   availability map the `entsoe_files` crawler, whose post-run script
-  `oeds-post refresh entsoe-availability-map` fills it.
+  `oeds-post refresh entsoe-availability-map` fills it. The Germany map of
+  large power plants and cross-border flows needs the `mastr`,
+  `powerplantmatching` and `entsoe_files` crawlers; the post-run script
+  `oeds-post refresh mastr-plant-map` of `mastr` fills its plant tables.
 
 The SMARD dashboard was exported read-only from
 <https://oeds.iip.kit.edu>; `python3 tools/sync_grafana_dashboards.py` refreshes

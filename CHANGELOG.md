@@ -11,6 +11,17 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- New dashboard "Germany – Large power plants and cross-border flows"
+  (`Analyses/germany_power_map.json`): MaStR plants of at least 10 MW on a
+  map, coloured by technology, area by net capacity; arrows with the net
+  physical flow to each neighbour in its last complete hour (ENTSO-E); and the
+  utilisation of units of at least 100 MW from ENTSO-E's output per generation
+  unit, matched to the MaStR by EIC code. The plant tables (schema
+  `mastr_plant_map`) are rebuilt after each `mastr` run by the new post-run
+  command `oeds-post refresh mastr-plant-map`; a live query took 7 s. The
+  MaStR has no coordinates for combustion units; they are placed with
+  powerplantmatching or, failing that, at their district's centre.
+
 - Crawlers retry HTTP 527 (a Cloudflare error between edge and origin) like
   other temporary server errors. The ENTSO-E Web API answered one request of
   `entsoe_api:load_forecast_versions` with 527, and the whole run failed.

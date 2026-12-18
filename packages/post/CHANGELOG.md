@@ -8,6 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- New command `oeds-post refresh mastr-plant-map`: rebuilds the tables of
+  schema `mastr_plant_map` (large German plants and their ENTSO-E unit codes)
+  for the Germany map dashboard, from `scripts/lib/mastr_plant_map.sql`.
+
 - Day-ahead price forecast: `--swiss-update` now also runs on days with fresh
   EXAA, with a model trained on the fresh days, but only when the daily means
   of CH and EXAA are at most `swiss_fresh_max_gap` = 30 EUR/MWh apart. The
