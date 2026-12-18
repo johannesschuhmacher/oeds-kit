@@ -2,5 +2,6 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-# Approvals for PRs into main must come from the maintainer (branch protection requires code owner review).
-* @johannesschuhmacher
+# Branch studierende: no code owners, so PRs into this branch do not request the
+# maintainer's review. On main this file reads "* @johannesschuhmacher"; the
+# workflow codeowners-guard flags PRs into main that change it.
