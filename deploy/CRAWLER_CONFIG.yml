@@ -49,6 +49,8 @@ mastr:
   # morning; at 04:00 UTC (05:00 CET in winter) it was not yet downloadable.
   schedule: 0 7 * * *
   base_download_url: https://download.marktstammdatenregister.de/Gesamtdatenexport
+  post_run_scripts:
+  - oeds-post refresh mastr-plant-map
 entsoe_files:
   enable: false
   schema_name: entsoe_files

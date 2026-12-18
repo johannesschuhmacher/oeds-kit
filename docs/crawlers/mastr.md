@@ -52,12 +52,32 @@ mastr:
   # morning; at 04:00 UTC (05:00 CET in winter) it was not yet downloadable.
   schedule: 0 7 * * *
   base_download_url: https://download.marktstammdatenregister.de/Gesamtdatenexport
+  post_run_scripts:
+  - oeds-post refresh mastr-plant-map
 ```
 
 `base_download_url` is required. `tables` (a list of table names) restricts the
 import, `max_rows_per_table` loads only the first rows of each table (for
 tests), and `request_timeout_seconds` (default 90) sets the HTTP timeout. The
 ZIP is stored in `$OEDS_CRAWLER_DATA_DIR` (default `crawler/data`).
+
+After a successful scheduled run, `oeds-post refresh mastr-plant-map` rebuilds
+the schema `mastr_plant_map` for the dashboard `Analyses/germany_power_map.json`
+(`packages/post/scripts/lib/mastr_plant_map.sql`, about 5 s):
+
+| Table | Content |
+| --- | --- |
+| `plants` | Plants of at least 10 MW: units in operation of one technology at one MaStR location (`LokationMastrNummer`) in one district, with net capacity, unit count and position; nuclear units closed in 2021-2023 |
+| `eic_units` | Units of at least 100 MW by ENTSO-E unit code (`Weic`), for joining ENTSO-E's output per generation unit |
+
+The MaStR publishes no coordinates for combustion units, and only their
+district key. They are placed with `powerplantmatching.powerplants`, whose
+`project_id` lists the MaStR unit numbers of a plant (660 of 685 combustion
+units of 10 MW or more on 2026-12-17), otherwise at the mean position of the
+district's PV units (`location_source`). The refresh needs the
+`powerplantmatching` crawler; without its table it logs a warning and stops.
+On a site where the `readonly` role reads only granted schemas, grant
+`mastr_plant_map` like the other public schemas (see `deploy/README.md`).
 
 ## Run by hand
 
