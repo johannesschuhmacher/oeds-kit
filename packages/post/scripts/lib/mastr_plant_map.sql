@@ -11,6 +11,8 @@
 -- key (Kreis) as their municipality. Their position comes from
 -- powerplantmatching, which lists MaStR unit numbers per plant; failing that,
 -- from the mean position of the district's PV units.
+--
+-- No percent signs in this file: psycopg2 reads them as parameter markers.
 
 CREATE SCHEMA IF NOT EXISTS mastr_plant_map;
 
@@ -86,7 +88,7 @@ WITH units AS (
     SELECT DISTINCT ON (m[1]) m[1] AS unit_id, lat, lon
     FROM powerplantmatching.powerplants,
          regexp_matches(project_id, 'MASTR-(SEE[0-9]+)', 'g') AS m
-    WHERE country = 'Germany' AND lat IS NOT NULL AND project_id LIKE '%MASTR-%'
+    WHERE country = 'Germany' AND lat IS NOT NULL AND strpos(project_id, 'MASTR-') > 0
     ORDER BY m[1], capacity DESC
 ), district_centre AS (
     -- District key: an eight-digit municipality key without its leading zero
