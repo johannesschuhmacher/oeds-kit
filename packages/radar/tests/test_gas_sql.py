@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SQL = ROOT / "packages/radar/sql"
-GAS_FILES = ["gas_storage_staging.sql", "gas_indicators.sql", "gas_indicators_ext.sql"]
+GAS_FILES = ["20_gas_storage_staging.sql", "30_gas_indicators.sql", "40_gas_indicators_ext.sql"]
 DASHBOARD = ROOT / "deploy/data/provisioning/grafana/dashboards/Teamprojekt/Dashboard/radar3_gas.json"
 SOURCE_SCHEMAS = ("gie_agsi_alsi.",)
 CREATED = re.compile(
@@ -45,7 +45,7 @@ def test_spdx_header():
 def test_only_staging_reads_source_schemas():
     for name in GAS_FILES:
         reads_source = any(schema in sql_text(name) for schema in SOURCE_SCHEMAS)
-        assert reads_source == (name == "gas_storage_staging.sql"), name
+        assert reads_source == (name == "20_gas_storage_staging.sql"), name
 
 
 def test_idempotent_and_non_destructive():
