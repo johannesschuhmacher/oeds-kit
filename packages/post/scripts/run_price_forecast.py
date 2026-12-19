@@ -40,6 +40,7 @@ from oeds_price_forecast.upstream import (
     backtest_forecast_upstream,
     forecast_day_upstream,
     exaa_is_stale,
+    mixed_quantiles,
     stale_exaa_shift,
     swiss_level,
 )
@@ -1032,14 +1033,6 @@ def run_swiss_update(args: argparse.Namespace) -> int:
             conn,
             params={"run_id": run.run_id},
         )
-        quantiles = pd.read_sql_query(
-            text(
-                "SELECT delivery_start_utc, delivery_end_utc, quantile, value_eur_mwh "
-                f'FROM "{FORECAST_SCHEMA}".quantile_forecasts WHERE run_id = :run_id'
-            ),
-            conn,
-            params={"run_id": run.run_id},
-        )
 
     history = PriceForecastConfig(market_area=args.market_area, train_days=config.swiss_train_days)
     start, end = _delivery_bounds(target_date, config.swiss_train_days)
@@ -1066,13 +1059,16 @@ def run_swiss_update(args: argparse.Namespace) -> int:
         return 0
 
     # Hourly level `swiss_weight` of the way to the Swiss model, quarter-hour
-    # shape and quantile offsets unchanged.
+    # shape unchanged.
     point["delivery_start_utc"] = pd.to_datetime(point["delivery_start_utc"], utc=True)
     hour = pd.DatetimeIndex(point["delivery_start_utc"]).floor("h")
     current = point["value_eur_mwh"].groupby(hour).transform("mean").to_numpy()
     shift = pd.Series(config.swiss_weight * (level.reindex(hour).to_numpy() - current), index=point["delivery_start_utc"])
+    # Quantiles: recomputed around the forecast before the shift, with the Swiss
+    # price as further input of the boosted quantiles, then moved along with the
+    # point forecast.
+    quantiles = mixed_quantiles(point, price, exaa, covariates, target_date, config, swiss)
     point["value_eur_mwh"] = point["value_eur_mwh"] + shift.to_numpy()
-    quantiles["delivery_start_utc"] = pd.to_datetime(quantiles["delivery_start_utc"], utc=True)
     quantiles["value_eur_mwh"] = quantiles["value_eur_mwh"] + shift.reindex(quantiles["delivery_start_utc"]).to_numpy()
 
     run_id = str(uuid.uuid4())

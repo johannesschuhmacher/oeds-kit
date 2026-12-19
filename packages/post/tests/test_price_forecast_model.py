@@ -11,6 +11,7 @@ import pandas as pd
 from oeds_price_forecast.model import PriceForecastConfig, generate_self_test_series
 from oeds_price_forecast.upstream import (
     _boosted_quantiles,
+    _shape_model,
     backtest_forecast_upstream,
     exaa_auction_day,
     exaa_is_stale,
@@ -78,9 +79,39 @@ class PriceForecastModelTest(unittest.TestCase):
         self.assertEqual(boosted.shape, (len(config.quantiles), 96))
         np.testing.assert_allclose(mixed, np.sort(0.5 * residual + 0.5 * boosted, axis=0))
         self.assertTrue((np.diff(mixed, axis=0) >= 0).all())
+        # With the Swiss price as further input (late run); None without it for the target day.
+        swiss = exaa + 5.0 * np.sin(np.arange(len(exaa)))
+        with_swiss = _boosted_quantiles(point, price, exaa, covariates, target_date, config, swiss)
+        self.assertEqual(with_swiss.shape, boosted.shape)
+        early = swiss[swiss.index < day_start]
+        self.assertIsNone(_boosted_quantiles(point, price, exaa, covariates, target_date, config, early))
         # Too little history: residual quantiles only.
         short = price[price.index >= day_start - pd.Timedelta(days=40)]
         self.assertIsNone(_boosted_quantiles(point, short, exaa, covariates, target_date, config))
+
+    def test_shape_model_changes_only_the_shape_within_the_hour(self) -> None:
+        target_date = pd.Timestamp("2026-05-19").date()
+        price, exaa, covariates = generate_self_test_series(days=80, end_date=target_date)
+        day_start = pd.Timestamp(target_date).tz_localize("Europe/Berlin").tz_convert("UTC")
+        price = price[price.index < day_start]
+
+        def point(weight):
+            config = PriceForecastConfig(train_days=14, boosted_quantile_weight=0.0, shape_model_weight=weight)
+            return forecast_day_upstream(price, exaa, covariates, target_date, config).point_forecast
+
+        off, on = point(0.0), point(0.2)
+        hour = pd.DatetimeIndex(off["delivery_start_utc"]).floor("h")
+        values = lambda frame: frame["value_eur_mwh"].reset_index(drop=True)
+        np.testing.assert_allclose(values(on).groupby(hour).mean(), values(off).groupby(hour).mean())
+        config = PriceForecastConfig(train_days=14)
+        shape = _shape_model(pd.DatetimeIndex(off["delivery_start_utc"]), price, exaa, target_date, config)
+        self.assertEqual(shape.shape, (96,))
+        np.testing.assert_allclose(pd.Series(shape).groupby(hour).mean(), 0.0, atol=1e-9)
+        shape_off = values(off) - values(off).groupby(hour).transform("mean")
+        np.testing.assert_allclose(values(on) - values(on).groupby(hour).transform("mean"), 0.8 * shape_off + 0.2 * shape)
+        # Too little history: no shape model.
+        short = price[price.index >= day_start - pd.Timedelta(days=40)]
+        self.assertIsNone(_shape_model(pd.DatetimeIndex(off["delivery_start_utc"]), short, exaa, target_date, config))
 
     def test_point_forecast_is_mean_of_lear_and_exaa(self) -> None:
         # Tuesday: exaa_weight. Monday (EXAA from Friday): stale_exaa_weight plus the shift.

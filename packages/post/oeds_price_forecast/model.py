@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.10.0"
+MODEL_VERSION = "0.11.0"
 
 
 @dataclass(frozen=True)
@@ -86,13 +86,30 @@ class PriceForecastConfig:
     # 364 training days 3.138.
     boosted_quantile_weight: float = 0.5
     boosted_quantile_days: int = 364
+    # The quarter-hour shape within each hour (value minus hourly mean) is
+    # (1 - shape_model_weight) * LEAR's shape + shape_model_weight * the shape from
+    # gradient boosting on the SDAC shape of the last `shape_model_days` days
+    # (`upstream._shape_model`; inputs EXAA shape, level, ramp and curvature, SDAC shape
+    # of the day before and a week before, calendar). The hourly level is unchanged.
+    # Backtest with monthly refits on every second day from Jan to Nov 2026 (165 days,
+    # training on 15-min SDAC since Oct 2025): RMSE of the shape 8.20 -> 7.97 EUR/MWh,
+    # better on 77 % of the days, Diebold-Mariano p = 0.05; days with stale EXAA 9.13 ->
+    # 8.63; total RMSE on days with fresh EXAA 14.88 -> 14.82. Weight 0.3: shape 7.93,
+    # 0.5: 8.02. Weather as further input changed nothing. 0 turns it off.
+    shape_model_weight: float = 0.2
+    shape_model_days: int = 364
     # The Swiss day-ahead price of the target day: the Swiss auction (11:00 CET) runs
     # on every day, and ENTSO-E publishes its result shortly before 11:00 UTC, after
     # the regular run (`--swiss-update`). Gradient boosting learns SDAC - CH of each
     # hour on the days of the last `swiss_train_days` days that are of the same kind
     # as the target day (stale or fresh EXAA; `upstream.swiss_level`); the hourly
-    # level moves `swiss_weight` of the way to CH + that prediction, quarter-hour
-    # shape and quantile offsets stay.
+    # level moves `swiss_weight` of the way to CH + that prediction, the quarter-hour
+    # shape stays. The quantiles are recomputed with CH - EXAA of the hour and of the
+    # day as further inputs of the boosted quantiles and then moved along. Backtest
+    # of the quantiles on every second day from January to November 2026 (165 days,
+    # Swiss update applied as live on 133), mean pinball loss of the 5 Arena
+    # quantiles 3.094 -> 3.029, better on 62 % of the days, p = 0.001; 95 % band
+    # coverage 0.952 -> 0.953.
     # Stale days (Sundays, Mondays, days after EXAA holidays): backtest on all Sundays
     # and Mondays from March 2025 to November 2026 (180 days, monthly refits), daily
     # RMSE of the hourly level 16.62 -> 15.37 EUR/MWh, better on 68 % of the days,
