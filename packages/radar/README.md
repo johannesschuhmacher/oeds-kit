@@ -11,8 +11,8 @@ SQL views of the Energy Radar team project.
 
 | File                             | Content |
 |----------------------------------| --- |
-| `sql/lng_import_utilisation.sql` | `radar.v_lng_utilisation`: LNG terminal utilisation from GIE ALSI (`radar_gie.daily_inventory`) |
-| `sql/gas_storage_staging.sql`    | `radar.stg_gie_agsi_daily`, `radar.stg_gas_storage_daily`, `radar.stg_gas_storage_ext_daily`: AGSI country level from `radar_gie.daily_inventory` and `gie_agsi_alsi.daily_inventory`, latest fetch per area and gas day (Radar 3 – Gas) |
+| `sql/lng_import_utilisation.sql` | `radar.v_lng_utilisation`: LNG terminal utilisation from GIE ALSI (`gie_agsi_alsi.daily_inventory`) |
+| `sql/gas_storage_staging.sql`    | `radar.stg_gie_agsi_daily`, `radar.stg_gas_storage_daily`, `radar.stg_gas_storage_ext_daily`: AGSI country level from `gie_agsi_alsi.daily_inventory`, latest fetch per area and gas day (Radar 3 – Gas) |
 | `sql/gas_indicators.sql`         | `radar.cfg_gas_thresholds`, materialized view `radar.ind_gas_daily`: fill level vs. the 10 previous gas years, gas stress and traffic light (Radar 3 – Gas) |
 | `sql/gas_indicators_ext.sql`     | `radar.cfg_gas_ext`, `radar.ind_gas_ext_daily`, `radar.ind_gas_ref_daily`: data status, reach at withdrawal capacity, alternative reference window; not evaluated yet (Radar 3 – Gas) |
 
@@ -50,10 +50,10 @@ which also drops `radar.ind_gas_ext_daily` and `radar.ind_gas_ref_daily`), then 
 
 ### Limits
 
-- Spain (ES) is in neither AGSI table on the VM; the dashboard shows DE, NL, IT, FR, AT and EU.
-- `radar_gie` is a snapshot (fetched 2026-12-03). The live crawler `gie_agsi_alsi` has the full
-  history for DE and EU only, the other areas from 2026-11-14. Where both have a day, the later
-  fetch wins. GIE revises past days, so values can change slightly between fetches.
+- Source is the live crawler `gie_agsi_alsi` only. It has the full history for DE and EU; NL,
+  IT, FR and AT only from 2026-11-14, so their comparison with previous years stays empty until
+  the history is backfilled. Spain (ES) is missing. GIE revises past days, so values can change
+  slightly between fetches.
 - Nothing refreshes `radar.ind_gas_daily` automatically yet; until it is refreshed, the
   indicator panels stop at the last refresh while "Letzter Datentag" (staging) moves on.
 - Not in this dashboard yet: daily TTF price (no daily TTF source on the VM), gas imports

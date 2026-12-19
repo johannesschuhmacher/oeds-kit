@@ -11,16 +11,13 @@
 -- team's local database (TWh, GWh/d, %), so the indicator SQL and the dashboard JSON
 -- are unchanged.
 --
--- Source: GIE AGSI, country level, from two tables with identical columns:
---   radar_gie.daily_inventory      one-off snapshot (fetched 2026-12-03), from 2011-01-01
---   gie_agsi_alsi.daily_inventory  live crawler; full history for DE and EU only,
---                                  the other countries from 2026-11-14 on
--- Both are combined; for each area and gas day the most recently fetched row wins, so
--- the live crawler (newer revision) overrides the snapshot where both have the day.
+-- Source: GIE AGSI, country level, from the live crawler table gie_agsi_alsi.daily_inventory.
+-- For each area and gas day the most recently fetched row wins.
 -- AGSI revises past days; values can therefore change between fetches.
 --
--- Coverage (checked 2026-12-15): DE, NL, IT, FR, AT and EU. ES is in neither table;
--- it appears here as soon as a source delivers it (the area filter already lists it).
+-- Coverage: full history for DE and EU only; NL, IT, FR, AT from 2026-11-14 on, ES not at
+-- all. Further areas appear here as soon as the crawler delivers them (the area filter
+-- already lists them).
 
 CREATE SCHEMA IF NOT EXISTS radar;
 
@@ -42,11 +39,6 @@ FROM (
     SELECT scope, code, gas_day_start, gas_in_storage, working_gas_volume, full_pct,
            injection, withdrawal, injection_capacity, withdrawal_capacity, status, fetched_at
     FROM gie_agsi_alsi.daily_inventory
-    WHERE platform = 'agsi'
-    UNION ALL
-    SELECT scope, code, gas_day_start, gas_in_storage, working_gas_volume, full_pct,
-           injection, withdrawal, injection_capacity, withdrawal_capacity, status, fetched_at
-    FROM radar_gie.daily_inventory
     WHERE platform = 'agsi'
 ) AS s
 -- Country/EU aggregate only, never company or facility rows (AGSI codes the EU row 'eu').
