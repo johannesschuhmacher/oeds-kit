@@ -8,6 +8,15 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- Day-ahead price forecast: the quarter-hour shape within each hour is 0.8 times
+  LEAR's shape plus 0.2 times the shape from a gradient-boosting model of the
+  SDAC shape (`shape_model_weight`, `shape_model_days` = 364; inputs EXAA shape,
+  level, ramp and curvature, SDAC shape of the day before and a week before,
+  calendar). The hourly level is unchanged. Backtest on every second day from
+  January to November 2026 (165 days): RMSE of the shape 8.20 -> 7.97 EUR/MWh,
+  better on 77 % of the days; total RMSE on days with fresh EXAA 14.88 -> 14.82.
+  Model version 0.11.0.
+
 - Day-ahead price forecast: `--swiss-update` now also runs on days with fresh
   EXAA, with a model trained on the fresh days, but only when the daily means
   of CH and EXAA are at most `swiss_fresh_max_gap` = 30 EUR/MWh apart. The

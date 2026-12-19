@@ -275,6 +275,68 @@ def _boosted_quantiles(
     return level + shape
 
 
+def _shape_model(
+    index_utc: pd.DatetimeIndex,
+    price: pd.Series,
+    exaa: pd.Series | None,
+    target_date: date,
+    config: PriceForecastConfig,
+) -> np.ndarray | None:
+    """Quarter-hour shape of the target day (value minus hourly mean) from gradient boosting.
+
+    One model (absolute error) learns the SDAC shape of each quarter-hour of the last
+    `shape_model_days` days from the EXAA of the day (shape, hourly level, daily mean,
+    ramp and curvature of the hourly level, slope within the hour), the SDAC shape of
+    the same quarter-hour one and seven days before, quarter, hour, weekday and stale
+    EXAA. Returns the prediction on `index_utc` with zero mean in every hour, or None
+    without EXAA for the target day or with fewer than 56 training days.
+    """
+    from sklearn.ensemble import HistGradientBoostingRegressor
+
+    end = index_utc[-1] + pd.Timedelta(minutes=15)
+    # 8 more days for the lags of the first training day
+    grid = pd.date_range(end - pd.Timedelta(days=config.shape_model_days + 9), end, freq="15min", inclusive="left")
+    hour = grid.floor("h")
+    sdac = _as_utc_series(price, "price").reindex(grid)
+    ex = _as_utc_series(exaa, "exaa").reindex(grid)
+    local = grid.tz_convert(BERLIN_TZ)
+    day = pd.Series(local.tz_localize(None).normalize(), index=grid)
+    target = pd.Timestamp(target_date)
+    is_target = (day == target).to_numpy()
+    if ex[is_target].isna().any():
+        return None
+
+    # Only hours with all four quarter-hours have a shape (SDAC was hourly before Oct 2025).
+    sdac = sdac.where(sdac.groupby(hour).transform("count") == 4)
+    sdac_shape = sdac - sdac.groupby(hour).transform("mean")
+    ex_hourly = ex.groupby(hour).mean()
+    by_hour = ex.groupby(hour)
+    X = pd.DataFrame(index=grid)
+    X["quarter"] = grid.minute // 15
+    X["hour"] = local.hour
+    X["dow"] = local.dayofweek
+    X["stale"] = day.map({d: float(exaa_is_stale(d.date())) for d in day.unique()})
+    X["exaa_shape"] = ex - by_hour.transform("mean")
+    X["exaa_hour"] = by_hour.transform("mean")
+    X["exaa_day"] = ex.groupby(day).transform("mean")
+    X["ramp"] = (ex_hourly.shift(-1) - ex_hourly.shift(1)).reindex(hour).to_numpy()
+    X["curvature"] = (ex_hourly.shift(-1) - 2 * ex_hourly + ex_hourly.shift(1)).reindex(hour).to_numpy()
+    X["exaa_slope"] = (by_hour.transform("last") - by_hour.transform("first")).to_numpy()
+    # `grid` is a complete 15-min range, so shift(96) is the same UTC quarter-hour of the day before.
+    X["sdac_shape_d1"] = sdac_shape.shift(96)
+    X["sdac_shape_d7"] = sdac_shape.shift(7 * 96)
+
+    train = (sdac_shape.notna() & (day < target) & (day >= target - pd.Timedelta(days=config.shape_model_days))).to_numpy()
+    if train.sum() < 56 * 96:
+        return None
+    model = HistGradientBoostingRegressor(
+        loss="absolute_error", max_depth=4, learning_rate=0.05, max_iter=300, min_samples_leaf=200, random_state=0
+    ).fit(X[train], sdac_shape[train])
+    shape = pd.Series(model.predict(X[is_target]), index=grid[is_target])
+    shape = shape - shape.groupby(shape.index.floor("h")).transform("mean")
+    return shape.reindex(index_utc).to_numpy()
+
+
 def _easter_sunday(year: int) -> date:
     # Anonymous Gregorian algorithm (Meeus/Jones/Butcher).
     a, b, c = year % 19, year // 100, year % 100
@@ -492,6 +554,12 @@ def forecast_day_upstream(
     y_pred = np.where(exaa_missing, y_pred, (1 - weight) * y_pred + weight * exaa_day)
     if stale:
         y_pred = y_pred + stale_exaa_shift(price, exaa, target_date, config)
+    if config.shape_model_weight > 0:
+        shape = _shape_model(index_utc, price, exaa, target_date, config)
+        if shape is not None:
+            # Hourly level unchanged, quarter-hour shape partly from the shape model.
+            hourly = pd.Series(y_pred).groupby(index_utc.floor("h")).transform("mean").to_numpy()
+            y_pred = hourly + (1 - config.shape_model_weight) * (y_pred - hourly) + config.shape_model_weight * shape
     point = pd.DataFrame(
         {
             "delivery_start_utc": index_utc,
