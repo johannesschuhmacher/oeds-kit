@@ -187,6 +187,7 @@ def _boosted_quantiles(
     covariates: pd.DataFrame | None,
     target_date: date,
     config: PriceForecastConfig,
+    swiss: pd.Series | None = None,
 ) -> np.ndarray | None:
     """Quantiles from gradient boosting, shape (quantiles, quarter-hours of `point`).
 
@@ -197,7 +198,9 @@ def _boosted_quantiles(
     `boosted_quantile_days` days. The quarter-hour quantile is the EXAA hourly mean
     plus the predicted quantile plus the point forecast's deviation from its own
     hourly mean. None without EXAA for the target day or with fewer than 56
-    training days.
+    training days. With the Swiss day-ahead price (`swiss`, known only in the late
+    run) CH - EXAA of the hour and of the day are further inputs, see
+    PriceForecastConfig.swiss_weight.
     """
     from sklearn.ensemble import HistGradientBoostingRegressor
 
@@ -246,7 +249,14 @@ def _boosted_quantiles(
     X["sdac_d1_mean"] = day.map(sdac.groupby(day).mean().shift(1))
     X["exaa_minus_sdac_d1"] = X["exaa_mean"] - X["sdac_d1_mean"]
 
-    train = (dev.notna() & (day < target) & (day >= target - pd.Timedelta(days=config.boosted_quantile_days))).to_numpy()
+    train = dev.notna() & (day < target) & (day >= target - pd.Timedelta(days=config.boosted_quantile_days))
+    if swiss is not None:
+        X["ch_gap"] = (hourly(swiss) - ex).clip(-100, 100)
+        X["ch_gap_day"] = X["ch_gap"].groupby(day).transform("mean")
+        if X.loc[is_target, "ch_gap"].isna().any():
+            return None
+        train = train & X["ch_gap"].notna()
+    train = train.to_numpy()
     if train.sum() < 56 * 24:
         return None
     predicted = np.sort(
@@ -273,6 +283,31 @@ def _boosted_quantiles(
     point_values = point["value_eur_mwh"].to_numpy(dtype=float)
     shape = point_values - pd.Series(point_values).groupby(index_utc.floor("h")).transform("mean").to_numpy()
     return level + shape
+
+
+def mixed_quantiles(
+    point: pd.DataFrame,
+    price: pd.Series,
+    exaa: pd.Series | None,
+    covariates: pd.DataFrame | None,
+    target_date: date,
+    config: PriceForecastConfig,
+    swiss: pd.Series | None = None,
+) -> pd.DataFrame:
+    """Quantile forecast around `point`: residual quantiles, mixed with the boosted
+    quantiles (`boosted_quantile_weight`) when these can be computed."""
+    quantiles = _quantiles_from_residual_proxy(point, price, exaa, config)
+    boosted = (
+        _boosted_quantiles(point, price, exaa, covariates, target_date, config, swiss)
+        if config.boosted_quantile_weight > 0
+        else None
+    )
+    if boosted is not None:
+        # quantile_forecast stacks one block of len(point) rows per quantile, in order.
+        residual = quantiles["value_eur_mwh"].to_numpy(dtype=float).reshape(len(config.quantiles), len(point))
+        mixed = (1 - config.boosted_quantile_weight) * residual + config.boosted_quantile_weight * boosted
+        quantiles["value_eur_mwh"] = np.sort(mixed, axis=0).ravel()
+    return quantiles
 
 
 def _shape_model(
@@ -570,17 +605,7 @@ def forecast_day_upstream(
     actual = pd.Series(y_true, index=index_utc)
     predicted = pd.Series(y_pred, index=index_utc)
     metrics = _metrics(actual, predicted)
-    quantiles = _quantiles_from_residual_proxy(point, price, exaa, config)
-    boosted = (
-        _boosted_quantiles(point, price, exaa, covariates, target_date, config)
-        if config.boosted_quantile_weight > 0
-        else None
-    )
-    if boosted is not None:
-        # quantile_forecast stacks one block of len(point) rows per quantile, in order.
-        residual = quantiles["value_eur_mwh"].to_numpy(dtype=float).reshape(len(config.quantiles), len(point))
-        mixed = (1 - config.boosted_quantile_weight) * residual + config.boosted_quantile_weight * boosted
-        quantiles["value_eur_mwh"] = np.sort(mixed, axis=0).ravel()
+    quantiles = mixed_quantiles(point, price, exaa, covariates, target_date, config)
     return ForecastResult(
         point_forecast=point,
         quantile_forecast=quantiles,

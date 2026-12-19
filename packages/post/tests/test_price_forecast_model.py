@@ -79,6 +79,12 @@ class PriceForecastModelTest(unittest.TestCase):
         self.assertEqual(boosted.shape, (len(config.quantiles), 96))
         np.testing.assert_allclose(mixed, np.sort(0.5 * residual + 0.5 * boosted, axis=0))
         self.assertTrue((np.diff(mixed, axis=0) >= 0).all())
+        # With the Swiss price as further input (late run); None without it for the target day.
+        swiss = exaa + 5.0 * np.sin(np.arange(len(exaa)))
+        with_swiss = _boosted_quantiles(point, price, exaa, covariates, target_date, config, swiss)
+        self.assertEqual(with_swiss.shape, boosted.shape)
+        early = swiss[swiss.index < day_start]
+        self.assertIsNone(_boosted_quantiles(point, price, exaa, covariates, target_date, config, early))
         # Too little history: residual quantiles only.
         short = price[price.index >= day_start - pd.Timedelta(days=40)]
         self.assertIsNone(_boosted_quantiles(point, short, exaa, covariates, target_date, config))

@@ -103,8 +103,13 @@ class PriceForecastConfig:
     # the regular run (`--swiss-update`). Gradient boosting learns SDAC - CH of each
     # hour on the days of the last `swiss_train_days` days that are of the same kind
     # as the target day (stale or fresh EXAA; `upstream.swiss_level`); the hourly
-    # level moves `swiss_weight` of the way to CH + that prediction, quarter-hour
-    # shape and quantile offsets stay.
+    # level moves `swiss_weight` of the way to CH + that prediction, the quarter-hour
+    # shape stays. The quantiles are recomputed with CH - EXAA of the hour and of the
+    # day as further inputs of the boosted quantiles and then moved along. Backtest
+    # of the quantiles on every second day from January to November 2026 (165 days,
+    # Swiss update applied as live on 133), mean pinball loss of the 5 Arena
+    # quantiles 3.094 -> 3.029, better on 62 % of the days, p = 0.001; 95 % band
+    # coverage 0.952 -> 0.953.
     # Stale days (Sundays, Mondays, days after EXAA holidays): backtest on all Sundays
     # and Mondays from March 2025 to November 2026 (180 days, monthly refits), daily
     # RMSE of the hourly level 16.62 -> 15.37 EUR/MWh, better on 68 % of the days,

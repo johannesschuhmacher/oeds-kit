@@ -8,6 +8,12 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- Day-ahead price forecast: `--swiss-update` recomputes the quantiles, with
+  CH - EXAA of the hour and of the day as further inputs of the boosted
+  quantiles, instead of only moving the earlier quantiles. Backtest on 165 days
+  (January to November 2026): mean pinball loss of the 5 Arena quantiles
+  3.094 -> 3.029, better on 62 % of the days. Model version 0.11.0.
+
 - Day-ahead price forecast: the quarter-hour shape within each hour is 0.8 times
   LEAR's shape plus 0.2 times the shape from a gradient-boosting model of the
   SDAC shape (`shape_model_weight`, `shape_model_days` = 364; inputs EXAA shape,
