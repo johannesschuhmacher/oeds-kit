@@ -8,7 +8,6 @@ import re
 
 import pandas as pd
 from sqlalchemy import create_engine, text
-from sqlalchemy.types import Float, String
 
 # ================= Configuration (Defaults) =================
 DEFAULT_DB_URI = "postgresql://opendata:opendata@localhost:6432/opendata"
@@ -149,18 +148,24 @@ def etl_run(
             f"Preparing to write {len(df_final)} unique records to {source_schema}.{target_table}..."
         )
 
-        df_final.to_sql(
-            target_table,
-            engine,
-            schema=source_schema,
-            if_exists="replace",
-            index=False,
-            dtype={"eic_code": String(30), "lat": Float(), "lon": Float()},
-        )
-
-        # Create Index
+        # Empty and refill the table instead of replacing it: views of the
+        # ENTSO-E availability map depend on it, so it cannot be dropped.
+        table = f"{source_schema}.{target_table}"
         with engine.begin() as conn:
-            # Fix: index name and table name updated to use dynamic parameters correctly
+            conn.execute(
+                text(
+                    f"CREATE TABLE IF NOT EXISTS {table} "
+                    "(eic_code VARCHAR(30), lat FLOAT, lon FLOAT)"
+                )
+            )
+            conn.execute(text(f"DELETE FROM {table}"))
+            df_final.to_sql(
+                target_table,
+                conn,
+                schema=source_schema,
+                if_exists="append",
+                index=False,
+            )
             index_name = f"idx_{target_table}_eic"
             conn.execute(
                 text(
