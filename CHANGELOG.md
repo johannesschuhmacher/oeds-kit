@@ -11,6 +11,10 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- `powerplantmatching` empties and refills `eic_geo_location` instead of
+  dropping it. Since the plant availability map reads this table, the drop
+  failed, and the EIC locations were no longer updated.
+
 - Crawlers retry HTTP 527 (a Cloudflare error between edge and origin) like
   other temporary server errors. The ENTSO-E Web API answered one request of
   `entsoe_api:load_forecast_versions` with 527, and the whole run failed.
