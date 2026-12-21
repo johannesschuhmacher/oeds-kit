@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.12.0"
+MODEL_VERSION = "0.12.1"
 
 
 @dataclass(frozen=True)
@@ -130,6 +130,13 @@ class PriceForecastConfig:
     # p < 0.001; quarter-hours since October 2025 19.18 -> 18.17. Weight 0.7: 15.31,
     # but the worst day +28 instead of +14; 364 training days: 15.61. Weather (ECMWF
     # IFS) as further input: 15.17.
+    # Not when the daily mean of CH is more than `swiss_stale_max_gap` EUR/MWh above
+    # the EXAA. Backtest on 563 stale days from December 2021 to November 2026
+    # (MLP-BOA as base): the update changes the daily RMSE by -1.37 with a gap of at
+    # most 30, by +0.1 with CH 30 to 100 above and by +4.5 with CH more than 100 above
+    # (27 days). With the limit -0.11 per stale day (158 days until August 2026, base
+    # models as live, p 0.04). No limit downwards: such days are rare, and on 7 Dec
+    # 2026 (CH 84 below EXAA) the update took the RMSE from 93 to 58.
     # Fresh days: only when the daily means of CH and EXAA are at most
     # `swiss_fresh_max_gap` EUR/MWh apart. On days with a large gap Switzerland is
     # decoupled (24 Oct 2026: SDAC 30, EXAA 26, CH 227) and the model extrapolates.
@@ -141,6 +148,7 @@ class PriceForecastConfig:
     swiss_weight: float = 0.5
     swiss_train_days: int = 728
     swiss_fresh_max_gap: float = 30.0
+    swiss_stale_max_gap: float = 30.0
     frequency: str = "15min"
     # 0.025 and 0.975 are needed for the Energy Arena quantile challenge.
     quantiles: tuple[float, ...] = (0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)

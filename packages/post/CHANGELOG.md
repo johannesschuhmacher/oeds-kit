@@ -8,6 +8,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- Day-ahead price forecast: on days with stale EXAA, `--swiss-update` leaves the
+  forecast unchanged when the daily mean of the Swiss price is more than
+  `swiss_stale_max_gap` = 30 EUR/MWh above the EXAA. Backtest on 158 stale days
+  (December 2023 to August 2026): daily RMSE of the hourly level -0.11 EUR/MWh
+  per stale day, p 0.04; in the hindcast of September to December 2026 -1.47 on
+  33 stale days. Model version 0.12.1.
+
 - Day-ahead price forecast: the hourly level before the EXAA mix is the mean
   of LEAR and two further base models (`extra_models`): ChakraTS-OS-10M with
   load, calendar and EXAA as known covariates, and a BOA of ten networks with

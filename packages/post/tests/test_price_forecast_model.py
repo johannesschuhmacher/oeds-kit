@@ -17,6 +17,7 @@ from oeds_price_forecast.upstream import (
     exaa_is_stale,
     forecast_day_upstream,
     stale_exaa_shift,
+    swiss_gap_too_large,
     swiss_level,
 )
 from scripts.run_price_forecast import (
@@ -292,6 +293,13 @@ def test_swiss_level_learns_the_gap_between_sdac_and_swiss_price():
         # (too few) but about 71 fresh ones.
         short = swiss_level(known, exaa, swiss, covariates, target_date, PriceForecastConfig(swiss_train_days=100))
         assert (short is None) == (target == "2026-11-30")
+
+
+def test_swiss_update_is_skipped_upwards_only_on_stale_days():
+    config = PriceForecastConfig()
+    monday, thursday = pd.Timestamp("2026-11-30").date(), pd.Timestamp("2026-11-26").date()
+    assert [swiss_gap_too_large(gap, monday, config) for gap in (-84.0, 30.0, 31.0)] == [False, False, True]
+    assert [swiss_gap_too_large(gap, thursday, config) for gap in (-84.0, 30.0, 31.0)] == [True, False, True]
 
 
 def test_has_full_day_needs_every_quarter_hour_of_the_local_day():
