@@ -527,7 +527,10 @@ def forecast_day_upstream(
     target_date: date,
     config: PriceForecastConfig,
     variant: str = "exaa_only",
+    extra_levels: list[pd.Series] | None = None,
 ) -> ForecastResult:
+    """`extra_levels`: hourly levels of the further base models on the UTC hours of
+    the target day (see PriceForecastConfig.extra_models), complete ones only."""
     modules = load_upstream_modules()
     X, Y, _ = _build_upstream_xy(modules, price, exaa, covariates, target_date, config, variant)
     forecast_day_index = pd.DatetimeIndex([pd.Timestamp(target_date).tz_localize(BERLIN_TZ)])
@@ -577,6 +580,12 @@ def forecast_day_upstream(
     y_pred = fits.mean(axis=0)[mtu]
     y_true = forecast_df["y_true"].to_numpy(dtype=float)[mtu]
     index_utc = delivery_local.tz_convert("UTC")
+    if extra_levels:
+        # Hourly level: mean of LEAR's and the further models'; quarter-hour shape from LEAR.
+        hour = index_utc.floor("h")
+        lear_hourly = pd.Series(y_pred).groupby(hour).transform("mean").to_numpy()
+        levels = [lear_hourly] + [level.reindex(hour).to_numpy(dtype=float) for level in extra_levels]
+        y_pred = y_pred - lear_hourly + np.mean(levels, axis=0)
     # Mean with the EXAA price of the target day; quarter-hours without EXAA keep LEAR.
     exaa_day = _as_utc_series(exaa, "exaa").reindex(index_utc).to_numpy(dtype=float)
     exaa_missing = np.isnan(exaa_day)

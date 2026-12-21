@@ -28,6 +28,13 @@ oeds = { git = "https://github.com/johannesschuhmacher/oeds-core.git", rev = "9c
 oeds-crawler-pack = { workspace = true }
 oeds-scheduler-ui = { workspace = true }
 oeds-post-scripts = { workspace = true }
+# CPU-only build: the PyPI wheel for Linux pulls several GB of CUDA libraries.
+torch = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
 
 [dependency-groups]
 dev = ["pytest"]
