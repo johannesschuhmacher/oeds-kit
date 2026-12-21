@@ -27,7 +27,7 @@ from crawler.common.crawler_config import (
     job_names,
     load_config_file,
 )
-from crawler.common.crawler_logging import setup_crawler_logging
+from crawler.common.crawler_logging import KeyMaskingFormatter, setup_crawler_logging
 from crawler.common.crawler_utils import CrawlerSkipped
 from crawler.common.kit_base import KitCrawler, kit_db_uri
 from crawler.common.local_env import apply_email_env_overrides, load_crawler_dotenv
@@ -124,11 +124,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--log-level", default="INFO")
     args = parser.parse_args(argv)
 
-    logging.basicConfig(
-        level=args.log_level.upper(),
-        format="[%(asctime)s] %(levelname)-8s %(name)s: %(message)s",
-        datefmt="%Y-%m-%d %H:%M:%S",
+    handler = logging.StreamHandler()
+    handler.setFormatter(
+        KeyMaskingFormatter("[%(asctime)s] %(levelname)-8s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S")
     )
+    logging.basicConfig(level=args.log_level.upper(), handlers=[handler])
 
     if args.list:
         entries = crawler_entry_points()
