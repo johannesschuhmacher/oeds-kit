@@ -8,6 +8,17 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- Day-ahead price forecast: the hourly level before the EXAA mix is the mean
+  of LEAR and two further base models (`extra_models`): ChakraTS-OS-10M with
+  load, calendar and EXAA as known covariates, and a BOA of ten networks with
+  a linear skip connection that learns online (state in
+  `price_forecast.model_state`). A model that fails or exceeds
+  `extra_models_budget_s` is left out. Backtest on 546 days (December 2023 to
+  November 2026): daily RMSE of the hourly level 11.38 -> 11.15 EUR/MWh, on
+  days with stale EXAA 15.61 -> 15.04. New dependencies of the
+  `price-forecast` extra: torch (CPU build) and yhatmodels. Model version
+  0.12.0.
+
 - Day-ahead price forecast: `--swiss-update` recomputes the quantiles, with
   CH - EXAA of the hour and of the day as further inputs of the boosted
   quantiles, instead of only moving the earlier quantiles. Backtest on 165 days

@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.11.0"
+MODEL_VERSION = "0.12.0"
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,20 @@ class PriceForecastConfig:
     # days, with the window ensemble and the EXAA weights at 0.5/0.2): daily RMSE
     # 14.41 -> 14.27 EUR/MWh, better on 57 % of the days, p = 0.02; worst day +3.7.
     exaa_hourly: bool = True
+    # Further base models (`extra_models.py`): before the EXAA enters, the hourly level
+    # is the mean of LEAR's hourly level and those of these models; the quarter-hour
+    # shape stays LEAR's. "chakra": ChakraTS-OS-10M with load, calendar and EXAA as
+    # known covariates; "mlp_boa": BOA of ten networks with a linear skip connection
+    # (El Mahtout and Ziel 2026), trained online every day. Backtest on every second
+    # day from Dec 2023 to Nov 2026 (546 days, hourly means, live EXAA weights): daily
+    # RMSE of the hourly level 11.38 -> 11.15 EUR/MWh (p < 0.001), on days with stale
+    # EXAA 15.61 -> 15.04 (p < 0.001, better on 68 % of them), gains in every year;
+    # each model alone is about as good as LEAR (12.22, 11.67 vs 12.17). The EXAA
+    # weights stay optimal with the new level (fresh 0.55-0.7, stale 0.15-0.2). A model
+    # that fails, lacks the EXAA of the target day or is not done within
+    # `extra_models_budget_s` seconds (all of them together) is left out of the mean.
+    extra_models: tuple[str, ...] = ("chakra", "mlp_boa")
+    extra_models_budget_s: float = 300.0
     # With `exaa_hourly` this is the EXAA weight of the hourly level only. 0.7 instead
     # of 0.5: since Oct 2025 (211 days, quarter-hours) 14.27 -> 14.22 EUR/MWh, p = 0.16;
     # every second day Dec 2023 - Nov 2026 (546 days, hourly means) 11.55 -> 11.46,

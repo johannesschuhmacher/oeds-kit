@@ -14,11 +14,13 @@ data, which keeps CI and local development independent of source credentials.
 from __future__ import annotations
 
 import argparse
+from dataclasses import replace
 from datetime import date
 import json
 import os
 from pathlib import Path
 import sys
+import time
 from types import SimpleNamespace
 import uuid
 from zoneinfo import ZoneInfo
@@ -32,6 +34,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from oeds_post_scripts.runtime_env import resolve_database_uri
+from oeds_price_forecast.extra_models import chakra_level, mlp_boa_first_input_day, mlp_boa_level
 from oeds_price_forecast.model import PriceForecastConfig, generate_self_test_series
 from oeds_price_forecast.upstream import (
     UPSTREAM_MODEL_NAME,
@@ -653,6 +656,21 @@ def ensure_forecast_schema(engine, schema: str = FORECAST_SCHEMA) -> None:
                 """
             )
         )
+        # State of a base model that learns online from day to day (extra_models.mlp_boa_level).
+        conn.execute(
+            text(
+                f"""
+                CREATE TABLE IF NOT EXISTS "{schema}".model_state (
+                    model text NOT NULL,
+                    market_area text NOT NULL,
+                    state_day date NOT NULL,
+                    updated_at timestamptz NOT NULL DEFAULT now(),
+                    payload bytea NOT NULL,
+                    PRIMARY KEY (model, market_area)
+                )
+                """
+            )
+        )
         conn.execute(
             text(
                 f"""
@@ -833,6 +851,87 @@ def write_forecast_result(engine, run_id: str, market_area: str, result, target_
         )
 
 
+def _read_model_state(engine, model: str, market_area: str) -> bytes | None:
+    with engine.connect() as conn:
+        payload = conn.execute(
+            text(f'SELECT payload FROM "{FORECAST_SCHEMA}".model_state WHERE model = :model AND market_area = :market_area'),
+            {"model": model, "market_area": market_area},
+        ).scalar()
+    return bytes(payload) if payload is not None else None
+
+
+def _write_model_state(engine, model: str, market_area: str, payload: bytes) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text(
+                f"""
+                INSERT INTO "{FORECAST_SCHEMA}".model_state (model, market_area, state_day, payload)
+                VALUES (:model, :market_area, :state_day, :payload)
+                ON CONFLICT (model, market_area) DO UPDATE
+                SET state_day = EXCLUDED.state_day, payload = EXCLUDED.payload, updated_at = now()
+                """
+            ),
+            {"model": model, "market_area": market_area, "state_day": _state_day(payload), "payload": payload},
+        )
+
+
+def _state_day(payload: bytes) -> date:
+    import io
+
+    import torch
+
+    return torch.load(io.BytesIO(payload), weights_only=False)["day"]
+
+
+def compute_extra_levels(
+    engine,
+    market_area: str,
+    target_date: date,
+    config: PriceForecastConfig,
+    price: pd.Series,
+    exaa: pd.Series,
+    covariates: pd.DataFrame,
+) -> tuple[list[pd.Series], dict]:
+    """Hourly levels of the further base models (PriceForecastConfig.extra_models)
+    that finish within `extra_models_budget_s`; any failure leaves that model out,
+    so the forecast falls back to LEAR alone at worst. Returns the levels and a
+    status per model for the run's source summary."""
+    deadline = time.monotonic() + config.extra_models_budget_s
+    levels, status = [], {}
+    for name in config.extra_models:
+        started = time.monotonic()
+        try:
+            if started > deadline:
+                raise TimeoutError("no time left in extra_models_budget_s")
+            if name == "chakra":
+                level = chakra_level(price, exaa, covariates, target_date)
+            elif name == "mlp_boa":
+                state = _read_model_state(engine, name, market_area)
+                if state is None and config.extra_models_budget_s < 3600:
+                    # The first fit of the networks cannot stop at the deadline.
+                    raise RuntimeError("no stored state: start it once by hand with --extra-models-budget-s 20000")
+                first_day = mlp_boa_first_input_day(_state_day(state) if state else None)
+                inputs = (price, exaa, covariates)
+                if price.empty or price.index.min() > pd.Timestamp(first_day).tz_localize(BERLIN_TZ):
+                    history = PriceForecastConfig(market_area=market_area, train_days=(target_date - first_day).days)
+                    inputs = load_oeds_inputs(engine, market_area, target_date, history)[:3]
+                level, state = mlp_boa_level(state, *inputs, target_date, deadline)
+                if state is not None:
+                    _write_model_state(engine, name, market_area, state)
+                if level is None:
+                    raise TimeoutError(f"online learning reached {_state_day(state)} only")
+            else:
+                raise ValueError(f"unknown model {name!r}")
+            if level.isna().any():
+                raise ValueError("incomplete level")
+            levels.append(level)
+            status[name] = f"ok in {time.monotonic() - started:.0f} s"
+        except Exception as exc:  # an optional model must never stop the forecast
+            status[name] = f"left out: {type(exc).__name__}: {exc}"
+        print(f"Base model {name}: {status[name]}")
+    return levels, status
+
+
 def _backtest_dates(target_date: date, days: int) -> list[date]:
     if days <= 0:
         return []
@@ -867,6 +966,8 @@ def run_db_forecast(args: argparse.Namespace) -> int:
         market_area=args.market_area,
         train_days=args.train_days,
     )
+    if args.extra_models_budget_s is not None:
+        config = replace(config, extra_models_budget_s=args.extra_models_budget_s)
     engine = create_engine(resolve_database_uri(args.database_uri))
     try:
         ensure_forecast_schema(engine)
@@ -884,8 +985,17 @@ def run_db_forecast(args: argparse.Namespace) -> int:
         # without EXAA inputs instead.
         print("EXAA of the target day is incomplete: forecasting with variant 'base'.")
         variant = "base"
+    # The further base models were tested with the EXAA of the target day only.
+    extra_levels, extra_status = [], {}
+    if variant in {"exaa", "exaa_only"} and config.extra_models:
+        extra_levels, extra_status = compute_extra_levels(
+            engine, args.market_area, target_date, config, price, exaa, covariates
+        )
+    source_summary = source_summary | {"extra_models": extra_status}
     try:
-        result = forecast_day_upstream(price, exaa, covariates, target_date, config, variant=variant)
+        result = forecast_day_upstream(
+            price, exaa, covariates, target_date, config, variant=variant, extra_levels=extra_levels
+        )
     except UpstreamBackendUnavailable as exc:
         write_run(
             engine,
@@ -1116,6 +1226,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--upstream-variant",
         choices=["exaa_only", "exaa"],
         default=_env_default("OEDS_PRICE_FORECAST_UPSTREAM_VARIANT", "exaa_only"),
+    )
+    parser.add_argument(
+        "--extra-models-budget-s",
+        type=float,
+        help="seconds for the further base models (default PriceForecastConfig.extra_models_budget_s); "
+        "a large value lets the online-learning model catch up, e.g. on its first run",
     )
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument(
