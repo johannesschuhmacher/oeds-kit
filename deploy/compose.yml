@@ -64,6 +64,8 @@ volumes:
     name: pgadmin-varlib
   grafana-varlib:
     name: grafana-varlib
+  dagster-home:
+    name: dagster-home
 
 services:
   open-data:
@@ -208,3 +210,34 @@ services:
       - ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/crawler_admin_state:/var/lib/oeds-admin
     ports:
       - "${OEDS_CRAWLER_ADMIN_PORT:-3010}:3010"
+
+  # Trial of Dagster as scheduler and run UI, next to the old scheduler; not
+  # started by the playbooks. Start it with `docker compose --profile dagster
+  # up -d dagster`. `dagster dev` runs the web UI and the schedule daemon in
+  # one container.
+  dagster:
+    <<: *oeds-python-service
+    container_name: oeds-dagster
+    profiles:
+      - dagster
+    command: ["dagster", "dev", "-m", "oeds_orchestrator.definitions", "-h", "0.0.0.0", "-p", "3000"]
+    environment:
+      <<: *oeds-python-environment
+      OEDS_ADMIN_REPO_ROOT: /app
+      DAGSTER_HOME: /var/lib/oeds-dagster
+    volumes:
+      - type: bind
+        source: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/CRAWLER_CONFIG.yml
+        target: /app/CRAWLER_CONFIG.yml
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/crawler/data
+        target: /app/crawler/data
+        bind:
+          create_host_path: false
+      - ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/logs:/app/logs
+      - dagster-home:/var/lib/oeds-dagster
+      - ./dagster/dagster.yaml:/var/lib/oeds-dagster/dagster.yaml:ro
+    ports:
+      - "${OEDS_DAGSTER_PORT:-3020}:3000"

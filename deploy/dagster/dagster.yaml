@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: Johannes Schuhmacher
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Dagster instance settings for the `dagster` Compose service. Run history,
+# schedule state and stdout logs stay in the dagster-home volume (SQLite).
+
+concurrency:
+  runs:
+    # Same default as default.max_parallel_runs of the old scheduler.
+    max_concurrent_runs: 3
+    # One run per crawler at a time; the advisory lock still guards against
+    # the old scheduler and the admin UI.
+    tag_concurrency_limits:
+      - key: crawler
+        value:
+          applyLimitPerUniqueValue: true
+        limit: 1
+
+telemetry:
+  enabled: false

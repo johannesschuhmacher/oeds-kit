@@ -24,6 +24,8 @@ REQUIRED_FILES = [
     'packages/crawler-pack/src/crawler/data/mapping_g_to_p.json',
     'packages/scheduler/pyproject.toml',
     'packages/post/pyproject.toml',
+    'packages/orchestrator/pyproject.toml',
+    'deploy/dagster/dagster.yaml',
     'packages/post/scripts/lib/postgres_functions.sql',
 ]
 

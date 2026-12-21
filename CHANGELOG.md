@@ -11,6 +11,12 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- New package `oeds-orchestrator`: a trial of Dagster as scheduler and run
+  UI. Every crawler job in `CRAWLER_CONFIG.yml` becomes a Dagster job that
+  runs the same `oeds-crawl` subprocess under the same advisory lock as the
+  old scheduler. Its schedules start stopped. The Compose service `dagster`
+  (profile `dagster`, port 3020) is not started by the playbooks.
+
 - `powerplantmatching` empties and refills `eic_geo_location` instead of
   dropping it. Since the plant availability map reads this table, the drop
   failed, and the EIC locations were no longer updated.

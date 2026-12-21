@@ -28,9 +28,10 @@ COPY pyproject.toml uv.lock README.md ./
 COPY packages/crawler-pack/pyproject.toml packages/crawler-pack/README.md packages/crawler-pack/
 COPY packages/scheduler/pyproject.toml packages/scheduler/README.md packages/scheduler/
 COPY packages/post/pyproject.toml packages/post/README.md packages/post/
+COPY packages/orchestrator/pyproject.toml packages/orchestrator/README.md packages/orchestrator/
 RUN uv sync --frozen --no-dev --all-packages --all-extras --no-install-workspace
 
-# Then the three workspace packages, installed as regular (non-editable)
+# Then the workspace packages, installed as regular (non-editable)
 # packages so the runtime stage only needs /app/.venv.
 COPY packages/ packages/
 RUN uv sync --frozen --no-dev --all-packages --all-extras --no-editable
@@ -56,8 +57,8 @@ COPY packages/crawler-pack/src/crawler/data ./crawler/data
 # /app itself must be writable: the admin UI writes CRAWLER_CONFIG.yml.tmp
 # next to the bind-mounted config before falling back to an in-place write.
 RUN useradd --create-home --shell /bin/bash oeds && \
-    mkdir -p /app/logs /var/lib/oeds-admin && \
-    chown -R oeds:oeds /app/logs /app/crawler /var/lib/oeds-admin && \
+    mkdir -p /app/logs /var/lib/oeds-admin /var/lib/oeds-dagster && \
+    chown -R oeds:oeds /app/logs /app/crawler /var/lib/oeds-admin /var/lib/oeds-dagster && \
     chown oeds:oeds /app
 
 USER oeds
