@@ -25,6 +25,7 @@ from typing import Any
 
 import dagster as dg
 
+from oeds_orchestrator.data_map import build_assets, build_sensor
 from oeds_scheduler_ui.config import load_scheduler_config
 from oeds_scheduler_ui.factory import known_crawler_names
 from oeds_scheduler_ui.locks import CrawlerLock, lock_engine
@@ -142,4 +143,9 @@ def build_definitions(config_path: Path) -> dg.Definitions:
                     default_status=dg.DefaultScheduleStatus.STOPPED,
                 )
             )
-    return dg.Definitions(jobs=jobs, schedules=schedules)
+    return dg.Definitions(
+        jobs=jobs,
+        schedules=schedules,
+        assets=build_assets(),
+        sensors=[build_sensor(database_uri)] if database_uri else [],
+    )

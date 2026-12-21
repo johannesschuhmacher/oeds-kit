@@ -27,6 +27,18 @@ docker compose --profile dagster up -d dagster
 The UI listens on `127.0.0.1:3020` (`OEDS_DAGSTER_PORT`); use an SSH tunnel.
 Run history and schedule state live in the `dagster-home` volume.
 
+## Data map
+
+*Lineage* shows what the day-ahead price forecast depends on: crawlers, the
+tables they fill, and the forecast. The sensor `data_map` checks the database
+and the run logs every five minutes and only reads; the nodes cannot be run.
+It does not matter which scheduler ran a crawler. Crawlers and input tables
+turn red after 30 hours without new data. A fresh crawler with a stale table
+points to the source.
+
+The tables and their queries are listed in `data_map.py`. Update the list when
+`run_price_forecast.py` reads another table.
+
 ## Taking over a crawler
 
 All schedules start stopped, so Dagster only runs what you start by hand.
