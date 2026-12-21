@@ -19,7 +19,7 @@ from crawler_admin.settings_form import effective
 # A run may wait for free slots or a long run before it; only then it is overdue.
 OVERDUE_AFTER = timedelta(hours=2)
 RUN_LOG_NAME = re.compile(r"(\w+)-(.+)-(\d{8}-\d{6})")
-SECRET_IN_LOG = re.compile(r"((?:api_?key|token|password|secret)[\"']?\s*[=:]\s*[\"']?)[^\s&\"',)]+", re.I)
+SECRET_IN_LOG = re.compile(r"((?:api_?key|token|password|secret)[\"']?\s*[=:]\s*[\"']?)[^\s&\"',)]+", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -121,7 +121,7 @@ def log_text(run: Run, lines: int = 300) -> str:
 def failed_follow_up(run: Run) -> str | None:
     """The follow-up command that failed after the data were loaded, if that was the cause."""
 
-    steps = re.findall(r"^# post-run: (.+)$", log_text(run), re.M)
+    steps = re.findall(r"^# post-run: (.+)$", log_text(run), re.MULTILINE)
     return steps[-1] if steps else None
 
 

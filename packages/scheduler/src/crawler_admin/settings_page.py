@@ -15,6 +15,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from nicegui import ui
+from oeds_scheduler_ui.factory import known_crawler_names
 
 from crawler_admin.app import (
     SCHEDULER_WEEKDAY_OPTIONS,
@@ -601,6 +602,7 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=3011)
     args = parser.parse_args()
     root = get_repo_root()
+    known_crawler_names()  # takes seconds the first time; otherwise the first save waits for it
 
     @ui.page("/")
     def overview() -> None:
