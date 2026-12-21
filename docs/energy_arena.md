@@ -47,6 +47,31 @@ day from 1 October 2025 to 25 November 2026 (211 days) this lowered the daily
 RMSE of the submitted forecast from 14.67 to 14.41 EUR/MWh, better on 65 % of
 the days.
 
+Before the EXAA enters, the hourly level of LEAR is averaged with those of two
+further base models (`extra_models`, module `extra_models.py`); the
+quarter-hour shape stays LEAR's:
+
+- ChakraTS-OS-10M (YHat Labs), a zero-shot time-series foundation model, on
+  the hourly SDAC of the past 8192 hours with load forecast, weekday, holiday
+  and EXAA as known covariates. The weights (42 MB, Hugging Face) are under the
+  Chakra Non-Commercial Model License 1.0; the Energy Arena counts as a
+  competition under it (decision of 20 Dec 2026). Built with ChakraTS-OS by
+  YHat Labs.
+- Bernstein Online Aggregation of ten small networks with a linear skip
+  connection (El Mahtout and Ziel 2026, arXiv:2601.02856). Each network is
+  retrained every day (10 epochs on its last 90 to 350 days); networks and BOA
+  weights are kept in `price_forecast.model_state`. Without a stored state the
+  regular runs leave it out; start it once by hand (learns from 1 December 2021
+  on, two to three hours of CPU):
+  `oeds-post forecast day-ahead-price --extra-models-budget-s 20000`.
+
+On every second day from December 2023 to November 2026 (546 days, hourly
+means) the daily RMSE of the hourly level fell from 11.38 to 11.15 EUR/MWh, on
+days with stale EXAA from 15.61 to 15.04. A model that fails, lacks the EXAA of
+the target day or takes longer than `extra_models_budget_s` (300 s for both)
+is left out; the forecast run's `source_summary_json` names the status of each
+under `extra_models`.
+
 The EXAA enters this mean with its hourly means only (`exaa_hourly`); within
 the hour the quarter-hours follow LEAR's own shape. Our gain over the EXAA
 lies mostly in the quarter-hour shape, and the EXAA's profile within the hour

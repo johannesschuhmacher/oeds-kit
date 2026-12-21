@@ -142,6 +142,22 @@ class PriceForecastModelTest(unittest.TestCase):
                     quarter_hourly["value_eur_mwh"], (1 - weight) * lear + weight * exaa_day + shift
                 )
 
+    def test_extra_levels_enter_the_hourly_level_only(self) -> None:
+        target_date = pd.Timestamp("2026-05-19").date()
+        price, exaa, covariates = generate_self_test_series(days=35, end_date=target_date)
+        config = PriceForecastConfig(
+            train_days=14, exaa_weight=0.0, boosted_quantile_weight=0.0, shape_model_weight=0.0
+        )
+        lear = forecast_day_upstream(price, exaa, covariates, target_date, config).point_forecast
+        hours = pd.DatetimeIndex(lear["delivery_start_utc"]).floor("h").unique()
+        extra = pd.Series(100.0, index=hours)
+
+        mixed = forecast_day_upstream(price, exaa, covariates, target_date, config, extra_levels=[extra]).point_forecast
+
+        values = lear["value_eur_mwh"].to_numpy()
+        hourly = pd.Series(values).groupby(pd.DatetimeIndex(lear["delivery_start_utc"]).floor("h")).transform("mean")
+        np.testing.assert_allclose(mixed["value_eur_mwh"], values - hourly + (hourly + 100.0) / 2)
+
     def test_lear_is_mean_over_training_windows(self) -> None:
         target_date = pd.Timestamp("2026-05-19").date()
         price, exaa, covariates = generate_self_test_series(days=42, end_date=target_date)
