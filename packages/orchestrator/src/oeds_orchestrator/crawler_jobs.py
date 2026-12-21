@@ -12,7 +12,7 @@ daemon and the admin UI, so Dagster can run next to them without starting one
 crawler twice at the same time.
 
 All schedules start stopped. Switch one on in the Dagster UI only after
-disabling the job in the old scheduler (``enabled: false``), otherwise the
+disabling the job in the old scheduler (``enable: false``), otherwise the
 crawler runs twice.
 """
 

@@ -32,7 +32,7 @@ Run history and schedule state live in the `dagster-home` volume.
 All schedules start stopped, so Dagster only runs what you start by hand.
 To move a crawler job from the old scheduler to Dagster:
 
-1. set `enabled: false` for the job in `CRAWLER_CONFIG.yml` (the old scheduler
+1. set `enable: false` for the job in `CRAWLER_CONFIG.yml` (the old scheduler
    reloads the file by itself),
 2. switch the job's schedule on under *Automation* in the Dagster UI.
 
