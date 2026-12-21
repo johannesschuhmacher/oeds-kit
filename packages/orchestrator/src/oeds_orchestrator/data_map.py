@@ -7,7 +7,8 @@
 The assets are external: Dagster shows them in its lineage graph but cannot
 run them. A sensor looks at the database and at the run logs and reports each
 change, so the map is right no matter whether Dagster, the old scheduler or a
-person started the crawler.
+person started the crawler. The check `fresh` marks a node red when its last
+update is too old; the lineage graph does not show Dagster's freshness policies.
 
 A crawler counts as updated when its newest run log ended successfully, a table
 when it has a new row version for DE-LU. The two together show where data is
@@ -31,6 +32,7 @@ FORECAST = dg.AssetKey(["price_forecast", "forecast"])
 # Every input is published at least once a day.
 FRESH_WITHIN = timedelta(hours=30)
 CHECK_INTERVAL_SECONDS = 300
+CHECK_NAME = "fresh"
 
 # Inputs read by oeds-post `scripts/run_price_forecast.py`. Each query returns
 # (time of the newest row version, last delivery time covered).
@@ -71,9 +73,14 @@ FORECAST_QUERY = """
 """
 
 
+CRAWLERS = sorted({schema for schema, _ in INPUT_TABLES})
+# Without the forecast: not every installation runs it daily.
+CHECKED = [dg.AssetKey(["crawler", name]) for name in CRAWLERS] + [
+    dg.AssetKey(list(key)) for key in INPUT_TABLES
+]
+
+
 def build_assets() -> list[dg.AssetSpec]:
-    fresh = dg.FreshnessPolicy.time_window(fail_window=FRESH_WITHIN)
-    crawlers = sorted({schema for schema, _ in INPUT_TABLES})
     return [
         *(
             dg.AssetSpec(
@@ -81,9 +88,8 @@ def build_assets() -> list[dg.AssetSpec]:
                 group_name=name,
                 description=f"Last successful run of oeds-crawl {name}",
                 kinds={"python"},
-                freshness_policy=fresh,
             )
-            for name in crawlers
+            for name in CRAWLERS
         ),
         *(
             dg.AssetSpec(
@@ -92,11 +98,9 @@ def build_assets() -> list[dg.AssetSpec]:
                 group_name=schema,
                 description=description,
                 kinds={"postgres"},
-                freshness_policy=fresh,
             )
             for (schema, table), (description, _) in INPUT_TABLES.items()
         ),
-        # No freshness policy: not every installation runs the forecast daily.
         dg.AssetSpec(
             FORECAST,
             deps=[dg.AssetKey(list(key)) for key in INPUT_TABLES],
@@ -120,7 +124,7 @@ def last_successful_run(crawler_name: str, run_logs: Path) -> datetime | None:
 def current_state(engine, run_logs: Path) -> Iterator[tuple[dg.AssetKey, datetime, str]]:
     """``(asset, updated at, covered until)`` for everything that has data."""
 
-    for name in sorted({schema for schema, _ in INPUT_TABLES}):
+    for name in CRAWLERS:
         finished = last_successful_run(name, run_logs)
         if finished:
             yield dg.AssetKey(["crawler", name]), finished, ""
@@ -138,37 +142,77 @@ def current_state(engine, run_logs: Path) -> Iterator[tuple[dg.AssetKey, datetim
                 yield key, updated, str(covered_until or "")
 
 
+def _engine(database_uri: str):
+    return create_engine(
+        resolve_database_uri(database_uri),
+        poolclass=NullPool,
+        connect_args={"options": "-c statement_timeout=10000"},
+    )
+
+
+def _metadata(updated: datetime, covered_until: str) -> dict:
+    metadata = {"updated_at": dg.MetadataValue.timestamp(updated)}
+    if covered_until:
+        metadata["covered_until"] = covered_until
+    return metadata
+
+
+def is_fresh(updated: datetime) -> bool:
+    return datetime.now(timezone.utc) - updated < FRESH_WITHIN
+
+
+def build_check(database_uri: str, run_logs: Path = RUN_LOGS) -> dg.AssetChecksDefinition:
+    """The `fresh` check of all nodes; "Execute" in the UI only reads as well."""
+
+    @dg.multi_asset_check(
+        name="data_map_checks",
+        specs=[
+            dg.AssetCheckSpec(
+                CHECK_NAME, asset=key, description=f"Updated within {FRESH_WITHIN}"
+            )
+            for key in CHECKED
+        ],
+        can_subset=True,  # assets without data get no result
+    )
+    def data_map_checks(context: dg.AssetCheckExecutionContext):
+        for key, updated, covered_until in current_state(_engine(database_uri), run_logs):
+            if dg.AssetCheckKey(key, CHECK_NAME) in context.selected_asset_check_keys:
+                yield dg.AssetCheckResult(
+                    asset_key=key,
+                    check_name=CHECK_NAME,
+                    passed=is_fresh(updated),
+                    metadata=_metadata(updated, covered_until),
+                )
+
+    return data_map_checks
+
+
 def build_sensor(database_uri: str, run_logs: Path = RUN_LOGS) -> dg.SensorDefinition:
     @dg.sensor(
         name="data_map",
-        description="Reports new data to the data map; only reads.",
+        description="Reports new and overdue data to the data map; only reads.",
         minimum_interval_seconds=CHECK_INTERVAL_SECONDS,
         default_status=dg.DefaultSensorStatus.RUNNING,
     )
     def data_map(context: dg.SensorEvaluationContext) -> dg.SensorResult:
-        engine = create_engine(
-            resolve_database_uri(database_uri),
-            poolclass=NullPool,
-            connect_args={"options": "-c statement_timeout=10000"},
-        )
         seen = json.loads(context.cursor or "{}")
-        now = datetime.now(timezone.utc)
         events = []
-        for key, updated, covered_until in current_state(engine, run_logs):
-            state = [updated.isoformat(), covered_until]
-            if seen.get(key.to_user_string()) == state:
+        for key, updated, covered_until in current_state(_engine(database_uri), run_logs):
+            name = key.to_user_string()
+            old = seen.get(name)
+            new = [updated.isoformat(), covered_until, is_fresh(updated)]
+            if old == new:
                 continue
-            seen[key.to_user_string()] = state
-            metadata = {"updated_at": dg.MetadataValue.timestamp(updated)}
-            if covered_until:
-                metadata["covered_until"] = covered_until
-            # Old data seen for the first time must not look fresh.
-            event = (
-                dg.AssetMaterialization
-                if now - updated < FRESH_WITHIN
-                else dg.AssetObservation
-            )
-            events.append(event(asset_key=key, metadata=metadata))
+            seen[name] = new
+            metadata = _metadata(updated, covered_until)
+            if old is None or old[:2] != new[:2]:
+                events.append(dg.AssetMaterialization(asset_key=key, metadata=metadata))
+            if key in CHECKED:
+                events.append(
+                    dg.AssetCheckEvaluation(
+                        asset_key=key, check_name=CHECK_NAME, passed=new[2], metadata=metadata
+                    )
+                )
         return dg.SensorResult(asset_events=events, cursor=json.dumps(seen))
 
     return data_map

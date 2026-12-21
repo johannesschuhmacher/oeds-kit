@@ -16,8 +16,8 @@ The former module repositories keep their own history in
   runs the same `oeds-crawl` subprocess under the same advisory lock as the
   old scheduler. Its schedules start stopped. The Compose service `dagster`
   (profile `dagster`, port 3020) is not started by the playbooks. Its lineage
-  graph shows the crawlers and tables behind the price forecast and turns red
-  when new data is missing.
+  graph shows the crawlers and tables behind the price forecast; a check
+  fails when new data is missing.
 
 - `powerplantmatching` empties and refills `eic_geo_location` instead of
   dropping it. Since the plant availability map reads this table, the drop

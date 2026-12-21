@@ -10,27 +10,44 @@ import dagster as dg
 from oeds_orchestrator import data_map
 
 
-def test_sensor_reports_each_change_once_and_old_data_not_as_fresh(monkeypatch):
+def _summary(result):
+    return [
+        (e.asset_key.path[-1], e.passed if isinstance(e, dg.AssetCheckEvaluation) else "new data")
+        for e in result.asset_events
+    ]
+
+
+def test_sensor_reports_new_data_once_and_overdue_data_as_failed(monkeypatch):
     now = datetime.now(timezone.utc)
     prices = dg.AssetKey(["entsoe_api", "day_ahead_prices"])
-    load = dg.AssetKey(["entsoe_api", "load_forecasts"])
-    state = [(prices, now - timedelta(hours=1), "2026-12-22"), (load, now - timedelta(days=3), "")]
+    state = [(prices, now - timedelta(hours=1), "2026-12-22")]
     monkeypatch.setattr(data_map, "current_state", lambda engine, run_logs: iter(state))
     sensor = data_map.build_sensor("postgresql://u:p@localhost/unused")
 
     first = sensor(dg.build_sensor_context())
-    assert [(type(e), e.asset_key) for e in first.asset_events] == [
-        (dg.AssetMaterialization, prices),
-        (dg.AssetObservation, load),
-    ]
+    assert _summary(first) == [("day_ahead_prices", "new data"), ("day_ahead_prices", True)]
 
     second = sensor(dg.build_sensor_context(cursor=first.cursor))
-    assert second.asset_events == []
+    assert _summary(second) == []
 
-    state[1] = (load, now, "")
-    third = sensor(dg.build_sensor_context(cursor=first.cursor))
-    assert [(type(e), e.asset_key) for e in third.asset_events] == [
-        (dg.AssetMaterialization, load)
+    # No new data for longer than the limit: only the check changes.
+    monkeypatch.setattr(data_map, "FRESH_WITHIN", timedelta(minutes=30))
+    third = sensor(dg.build_sensor_context(cursor=second.cursor))
+    assert _summary(third) == [("day_ahead_prices", False)]
+
+
+def test_check_gives_no_result_for_assets_without_data(monkeypatch):
+    prices = dg.AssetKey(["entsoe_api", "day_ahead_prices"])
+    state = [(prices, datetime.now(timezone.utc), "")]
+    monkeypatch.setattr(data_map, "current_state", lambda engine, run_logs: iter(state))
+    check = data_map.build_check("postgresql://u:p@localhost/unused")
+
+    job = dg.define_asset_job("checks", selection=dg.AssetSelection.all_asset_checks())
+    defs = dg.Definitions(asset_checks=[check], jobs=[job])
+    result = defs.resolve_job_def("checks").execute_in_process()
+
+    assert [(e.asset_key, e.passed) for e in result.get_asset_check_evaluations()] == [
+        (prices, True)
     ]
 
 
