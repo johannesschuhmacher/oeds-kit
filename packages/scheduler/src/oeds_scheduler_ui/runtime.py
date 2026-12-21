@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 
 EXIT_SKIPPED = 3
 DEFAULT_MAX_PARALLEL_RUNS = 3
-DEFAULT_KEEP_RUN_LOGS = 200
+DEFAULT_KEEP_RUN_LOGS = 2000  # more than a week, so weekly jobs keep their last log
 
 
 @dataclass(frozen=True)

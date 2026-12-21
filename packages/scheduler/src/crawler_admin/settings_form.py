@@ -28,32 +28,46 @@ from crawler_admin.config_service import (
 # A path below the crawler section: ("lookback_days",) or ("jobs", "daily", "lookback_days")
 SettingPath = tuple[str, ...]
 
-NAMES = {
-    "copernicus_cds": "Copernicus Climate Data Store",
-    "dwd_cdc": "DWD climate averages",
-    "eex_eua_auctions": "EEX emission allowance auctions",
-    "eia": "U.S. EIA",
-    "energyforecast": "energyforecast.de",
-    "entsoe_api": "ENTSO-E Web API",
-    "entsoe_files": "ENTSO-E File Library",
-    "entsog": "ENTSOG gas flows",
-    "epex_spot": "EPEX SPOT",
-    "eurostat": "Eurostat",
-    "gie_agsi_alsi": "GIE gas storage and LNG",
-    "jao_core": "JAO Core market coupling",
-    "mastr": "Marktstammdatenregister",
-    "netztransparenz": "Netztransparenz",
-    "open_meteo": "Open-Meteo weather",
-    "powerplantmatching": "Power plants (PyPSA)",
-    "prisma_capacity": "PRISMA gas capacity",
-    "pypsa_technology_data": "Technology costs (PyPSA)",
-    "regelleistung": "Regelleistung tenders",
-    "renewables_ninja": "Renewables.ninja",
-    "smard": "SMARD",
-    "tradinghub": "Trading Hub Europe",
-    "tyndp_pecd": "TYNDP capacity factors",
-    "worldbank_commodities": "World Bank commodity prices",
+# topic -> crawler -> name shown on the pages
+TOPICS = {
+    "Electricity": {
+        "entsoe_files": "ENTSO-E File Library",
+        "entsoe_api": "ENTSO-E Web API",
+        "smard": "SMARD",
+        "netztransparenz": "Netztransparenz",
+        "regelleistung": "Regelleistung tenders",
+        "jao_core": "JAO Core market coupling",
+    },
+    "Prices": {
+        "epex_spot": "EPEX SPOT",
+        "energyforecast": "energyforecast.de",
+        "eex_eua_auctions": "EEX emission allowance auctions",
+        "worldbank_commodities": "World Bank commodity prices",
+    },
+    "Gas": {
+        "entsog": "ENTSOG gas flows",
+        "gie_agsi_alsi": "GIE gas storage and LNG",
+        "tradinghub": "Trading Hub Europe",
+        "prisma_capacity": "PRISMA gas capacity",
+    },
+    "Weather and climate": {
+        "open_meteo": "Open-Meteo weather",
+        "dwd_cdc": "DWD climate averages",
+        "copernicus_cds": "Copernicus Climate Data Store",
+        "renewables_ninja": "Renewables.ninja",
+        "tyndp_pecd": "TYNDP capacity factors",
+    },
+    "Power plants and technology": {
+        "mastr": "Marktstammdatenregister",
+        "powerplantmatching": "Power plants (PyPSA)",
+        "pypsa_technology_data": "Technology costs (PyPSA)",
+    },
+    "Statistics": {
+        "eurostat": "Eurostat",
+        "eia": "U.S. EIA",
+    },
 }
+OTHER_TOPIC = "Other"
 
 LABELS = {
     "chunk_days": ("Days per request", ""),
@@ -109,6 +123,25 @@ ACCESS = {
     "prisma_capacity": ("", [("PRISMA_API_BASE_URL", "Address of the API", False),
                              ("PRISMA_API_TOKEN", "API token", True)]),
 }
+
+
+# Other names of a variable that the crawler also reads
+ALIASES = {"ENTSOE_API_KEY": ("ENTSOE_SECURITY_TOKEN", "ENTSOE_API")}
+
+
+def source_name(crawler: str) -> str:
+    for names in TOPICS.values():
+        if crawler in names:
+            return names[crawler]
+    return crawler.replace("_", " ").capitalize()
+
+
+def sources_by_topic(config: dict[str, Any]) -> dict[str, list[str]]:
+    crawlers = [name for name in config if name != "default"]
+    grouped = {topic: [n for n in names if n in crawlers] for topic, names in TOPICS.items()}
+    known = {name for names in TOPICS.values() for name in names}
+    grouped[OTHER_TOPIC] = [name for name in crawlers if name not in known]
+    return {topic: names for topic, names in grouped.items() if names}
 
 
 def field_label(key: str) -> tuple[str, str]:
@@ -196,7 +229,9 @@ def access_status(env_path: Path, crawler: str) -> dict[str, bool]:
     values = dotenv_values(env_path) if env_path.exists() else {}
     _, variables = ACCESS.get(crawler, ("", []))
     return {
-        name: bool(values.get(name)) and not values[name].startswith("your_")
+        name: any(
+            values.get(n) and not values[n].startswith("your_") for n in (name, *ALIASES.get(name, ()))
+        )
         for name, _, _ in variables
     }
 
