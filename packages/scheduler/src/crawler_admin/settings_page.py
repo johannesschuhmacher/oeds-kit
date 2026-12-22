@@ -28,6 +28,7 @@ from crawler_admin.config_service import (
     parse_yaml_text,
     read_config_text,
 )
+from crawler_admin.data_flow import SOURCES, flowchart, forecast_is_on
 from crawler_admin.manual_run import start_run
 from crawler_admin.settings_form import (
     ACCESS,
@@ -110,6 +111,14 @@ def problem_text(status: SourceStatus, now: datetime) -> str:
     return "A scheduled run did not start. Check whether the scheduler is running."
 
 
+def short_status(status: SourceStatus, now: datetime) -> str:
+    if status.running:
+        return "Loading now"
+    if status.state in {"off", "no access", "failed"}:
+        return status.state.capitalize()
+    return ago(status.last_success, now) if status.last_success else "Not yet"
+
+
 # --- shared parts -----------------------------------------------------------
 
 def page_frame(width: str = "max-w-5xl"):
@@ -173,6 +182,7 @@ class OverviewPage:
     def build(self) -> None:
         with page_frame():
             with ui.row().classes("w-full justify-end gap-6 pt-4 px-2 text-sm"):
+                nav_link("Data flow", "/data-flow")
                 nav_link("Alert mails", "/alert-mails")
                 nav_link("Advanced (YAML, gap filling)", "/admin")
             self.content()
@@ -186,12 +196,8 @@ class OverviewPage:
     def content(self) -> None:
         self.now = datetime.now(UTC)
         config = load_config(self.root)[1]
-        runs = read_runs(self.root, config)
         self.topics = sources_by_topic(config)
-        self.status = {
-            name: source_status(config, name, runs.get(name, []), missing_access(self.root, name), self.now)
-            for names in self.topics.values() for name in names
-        }
+        self.status = all_status(self.root, config, self.now)
         active = [name for name, status in self.status.items() if status.state != "off"]
         problems = [name for name in active if self.status[name].is_problem]
 
@@ -268,17 +274,57 @@ class OverviewPage:
             with ui.element("div").classes("max-md:hidden"):
                 if not off:
                     day_strip(status.runs, self.now)
-            loaded = ui.label(
-                "Loading now" if status.running
-                else "Off" if off
-                else "No access" if status.state == "no access"
-                else "Failed" if status.state == "failed"
-                else ago(status.last_success, self.now) if status.last_success else "Not yet"
-            ).classes("text-sm tabular-nums")
+            loaded = ui.label(short_status(status, self.now)).classes("text-sm tabular-nums")
             if status.is_problem:
                 loaded.classes("font-semibold").style(f"color: {FAILED}")
             upcoming = clock(status.next_run, self.now) if status.next_run else ""
             ui.label(upcoming).classes("text-sm tabular-nums max-md:hidden")
+
+
+# --- data flow --------------------------------------------------------------
+
+class DataFlowPage:
+    """Which results depend on which source, and what a failure affects."""
+
+    CONFIG = {
+        "theme": "base",
+        "themeVariables": {
+            "fontFamily": "system-ui, sans-serif",
+            "fontSize": "15px",
+            "lineColor": "#9ca3af",
+        },
+        "flowchart": {"nodeSpacing": 30, "rankSpacing": 80},
+    }
+
+    def __init__(self, root: Path) -> None:
+        self.root = root
+
+    def build(self) -> None:
+        with page_frame("max-w-6xl"):
+            with ui.row().classes("pt-6 px-1"):
+                nav_link("← All data sources", "/sources")
+            ui.label("Data flow").classes("text-3xl font-semibold tracking-tight pt-3 px-1")
+            ui.label("What is made from which source. Click a source to open it.").classes("text-gray-600 pb-6 px-1")
+            # Only the sources can be opened.
+            ui.add_css(".mermaid-flow g.node:is([id*=dashboards_], [id*=price_forecast]) { cursor: default !important }")
+            with ui.element("div").classes("w-full overflow-x-auto"):
+                chart = ui.mermaid(self.chart(), config=self.CONFIG, on_node_click=self.open)
+                chart.classes("mermaid-flow min-w-[56rem]")
+            ui.label(
+                "All other sources only fill the database. Sources and results that are switched off have a dashed border."
+            ).classes("text-sm text-gray-600 pt-4 px-1")
+        ui.timer(60, lambda: chart.set_content(self.chart()))
+
+    def chart(self) -> str:
+        now = datetime.now(UTC)
+        config = load_config(self.root)[1]
+        status = all_status(self.root, config, now)
+        texts = {name: short_status(item, now) for name, item in status.items()}
+        return flowchart(status, texts, forecast_is_on(config))
+
+    def open(self, event) -> None:
+        if event.node_id in SOURCES and event.node_id in load_config(self.root)[1]:
+            ui.navigate.to(f"/sources/{event.node_id}")
 
 
 # --- one source -------------------------------------------------------------
@@ -293,6 +339,14 @@ def load_config(root: Path) -> tuple[str, dict[str, Any]]:
 
 def missing_access(root: Path, crawler: str) -> bool:
     return not all(access_status(root / "crawler" / ".env", crawler).values())
+
+
+def all_status(root: Path, config: dict[str, Any], now: datetime) -> dict[str, SourceStatus]:
+    runs = read_runs(root, config)
+    return {
+        name: source_status(config, name, runs.get(name, []), missing_access(root, name), now)
+        for name in config if name != "default"
+    }
 
 
 class SourcePage:
@@ -745,6 +799,10 @@ def add_pages(app: FastAPI) -> None:
             ui.navigate.to("/sources")
             return
         SourcePage(root, crawler).build()
+
+    @ui.page("/data-flow")
+    def data_flow() -> None:
+        DataFlowPage(root).build()
 
     @ui.page("/alert-mails")
     def alert_mails() -> None:
