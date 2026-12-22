@@ -28,7 +28,7 @@ from crawler_admin.config_service import (
     parse_yaml_text,
     read_config_text,
 )
-from crawler_admin.data_flow import SOURCES, flowchart, forecast_is_on
+from crawler_admin.data_flow import flowchart, forecast_is_on, read_dashboards
 from crawler_admin.manual_run import start_run
 from crawler_admin.settings_form import (
     ACCESS,
@@ -293,37 +293,59 @@ class DataFlowPage:
             "fontSize": "15px",
             "lineColor": "#9ca3af",
         },
-        "flowchart": {"nodeSpacing": 30, "rankSpacing": 80},
+        "flowchart": {"nodeSpacing": 30, "rankSpacing": 50, "wrappingWidth": 460},
     }
 
     def __init__(self, root: Path) -> None:
         self.root = root
+        self.chart = None
 
     def build(self) -> None:
         with page_frame("max-w-6xl"):
             with ui.row().classes("pt-6 px-1"):
                 nav_link("← All data sources", "/sources")
             ui.label("Data flow").classes("text-3xl font-semibold tracking-tight pt-3 px-1")
-            ui.label("What is made from which source. Click a source to open it.").classes("text-gray-600 pb-6 px-1")
-            # Only the sources can be opened.
-            ui.add_css(".mermaid-flow g.node:is([id*=dashboards_], [id*=price_forecast]) { cursor: default !important }")
-            with ui.element("div").classes("w-full overflow-x-auto"):
-                chart = ui.mermaid(self.chart(), config=self.CONFIG, on_node_click=self.open)
-                chart.classes("mermaid-flow min-w-[56rem]")
             ui.label(
-                "All other sources only fill the database. Sources and results that are switched off have a dashed border."
-            ).classes("text-sm text-gray-600 pt-4 px-1")
-        ui.timer(60, lambda: chart.set_content(self.chart()))
+                "Which forecast and Grafana dashboards use which source. Click a source or a dashboard to open it."
+            ).classes("text-gray-600 pb-6 px-1")
+            # Only the sources can be opened as a whole box, the dashboards by their titles.
+            ui.add_css("""
+                .data-flow g.node:is([id*=dashboards_], [id*=price_forecast]) { cursor: default !important }
+                .data-flow a { color: #24476b; text-decoration: none }
+                .data-flow a:hover { text-decoration: underline }
+            """)
+            self.content = ui.element("div").classes("data-flow w-full overflow-x-auto")
+            with self.content:
+                ui.spinner(size="lg")
+            self.note = ui.label().classes("text-sm text-gray-600 pt-4 px-1")
+        ui.timer(60, self.refresh)
 
-    def chart(self) -> str:
+    async def refresh(self) -> None:
+        text, grafana_reached = await io_bound(self.read)
+        if self.chart is None:
+            self.content.clear()
+            with self.content:
+                self.chart = ui.mermaid(text, config=self.CONFIG, on_node_click=self.open).classes("min-w-[56rem]")
+        else:
+            self.chart.set_content(text)
+        self.note.set_text(
+            "Sources that no forecast or dashboard uses are not shown. A dashed border means switched off."
+            if grafana_reached else "Grafana cannot be reached, so its dashboards are missing here."
+        )
+
+    def read(self) -> tuple[str, bool]:
         now = datetime.now(UTC)
         config = load_config(self.root)[1]
         status = all_status(self.root, config, now)
         texts = {name: short_status(item, now) for name, item in status.items()}
-        return flowchart(status, texts, forecast_is_on(config))
+        try:
+            dashboards, reached = read_dashboards(config), True
+        except OSError:
+            dashboards, reached = [], False
+        return flowchart(status, texts, dashboards, forecast_is_on(config)), reached
 
     def open(self, event) -> None:
-        if event.node_id in SOURCES and event.node_id in load_config(self.root)[1]:
+        if event.node_id in load_config(self.root)[1]:
             ui.navigate.to(f"/sources/{event.node_id}")
 
 

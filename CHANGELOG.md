@@ -14,9 +14,10 @@ The former module repositories keep their own history in
 - New pages in the admin UI for people who do not edit YAML: `/sources` shows
   whether every data source loads, with a form for schedule, settings and access
   data, the logs of its runs and "Load now"; `/alert-mails` sets up the mails
-  about failed runs; `/data-flow` shows which forecast and dashboards depend on
-  which source and what a failure affects. They are built with NiceGUI. The
-  older pages stay at `/admin`.
+  about failed runs; `/data-flow` shows which Grafana dashboards and which
+  forecast use a source and what a failure affects. It reads the dashboards from
+  Grafana, so new ones appear by themselves. The pages are built with NiceGUI;
+  the older ones stay at `/admin`.
 - `runtime/crawler/.env` is mounted into the crawler containers and read for
   every run, so a new key works without recreating them. The file now belongs to
   UID 1000 (mode `0640`), because the admin UI writes it.

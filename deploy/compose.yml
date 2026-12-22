@@ -200,6 +200,8 @@ services:
       OEDS_ADMIN_HOST: 0.0.0.0
       OEDS_ADMIN_PORT: "3010"
       OEDS_ADMIN_STATE_DIR: /var/lib/oeds-admin
+      # Address of Grafana in the browser, for the links on the page /data-flow.
+      OEDS_GRAFANA_URL: ${OEDS_GRAFANA_URL:-http://localhost:${OEDS_GRAFANA_PORT:-3006}}
     volumes:
       - type: bind
         source: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/CRAWLER_CONFIG.yml
