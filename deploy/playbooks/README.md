@@ -140,8 +140,9 @@ and the migration backups in `/open_energy_data_server/backups`) and
 
 Crawler API keys belong in `runtime/crawler/.env`. Service passwords and port
 overrides belong in the installed `repo/deploy/.env`. Ansible protects
-these files with `root:docker` and mode `0640`. Both crawler containers run as
-UID 1000; the runtime config file and the data/log/admin-state directories are
+both with group `docker` and mode `0640`; `repo/deploy/.env` belongs to root.
+Both crawler containers run as UID 1000; `runtime/crawler/.env` (the admin UI
+writes it), the runtime config file and the data/log/admin-state directories are
 owned by that UID (group `docker`, not world-writable), and every update
 re-applies this ownership, recursively for `logs/`. Keep the admin port behind
 SSH or authenticated access.

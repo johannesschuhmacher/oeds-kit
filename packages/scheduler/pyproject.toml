@@ -17,6 +17,7 @@ dependencies = [
     "cron-converter",
     "fastapi",
     "jinja2",
+    "nicegui>=4.2,<5",
     "oeds-crawler-pack",
     "pandas",
     "pyyaml",

@@ -100,7 +100,9 @@ Services bind to localhost. On your Windows computer, keep this SSH tunnel open
 ssh -L 3010:localhost:3010 -L 3006:localhost:3006 -L 8080:localhost:8080 user@your-vm
 ```
 
-- Admin UI: <http://localhost:3010/admin>
+- Data sources: <http://localhost:3010/sources> (state of all sources, settings,
+  access data, alert mails; no YAML needed)
+- Admin UI: <http://localhost:3010/admin> (YAML editor, gap filling, price forecast)
 - Grafana: <http://localhost:3006> (initial test login `opendata` / `opendata`)
 - pgAdmin: <http://localhost:8080> (initial test login `admin@admin.admin` / `admin`)
 
@@ -170,7 +172,7 @@ The managed installation lives in `/open_energy_data_server`:
 | `repo/` | Installed copy of this repository; replaced by an update |
 | `repo/deploy/.env` | Compose project name, `OEDS_RUNTIME_DIR`, service passwords and port overrides (written by Ansible) |
 | `runtime/CRAWLER_CONFIG.yml` | Crawler settings, enable switches, schedules and `default.max_parallel_runs`; seeded from `deploy/CRAWLER_CONFIG.yml` on the first install |
-| `runtime/crawler/.env` | Source API keys; never commit this file |
+| `runtime/crawler/.env` | Source API keys and mail settings, editable in the admin UI; never commit this file |
 | `runtime/grafana.env`, `runtime/pgadmin.env` | Optional Grafana and pgAdmin settings of this installation, such as a single sign-on login |
 | `runtime/crawler/data/` | Downloads and crawler working files |
 | `runtime/logs/`, `runtime/crawler_admin_state/` | Logs (`logs/runs/` has one file per scheduled run) and admin run history |
