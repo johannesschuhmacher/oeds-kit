@@ -45,6 +45,7 @@ from oeds_price_forecast.upstream import (
     exaa_is_stale,
     mixed_quantiles,
     stale_exaa_shift,
+    swiss_gap_too_large,
     swiss_level,
 )
 
@@ -1106,8 +1107,8 @@ def run_swiss_update(args: argparse.Namespace) -> int:
     """Move the hourly level of the latest forecast towards the Swiss day-ahead price
     of the target day (PriceForecastConfig.swiss_weight) and write the result as a
     new run. Exit code 0 without a new run when the forecast was already updated, the
-    Swiss price is not out yet (the job runs once a minute until it is there) or, on a
-    day with fresh EXAA, CH and EXAA are too far apart (swiss_fresh_max_gap)."""
+    Swiss price is not out yet (the job runs once a minute until it is there) or CH and
+    EXAA are too far apart (swiss_gap_too_large)."""
     target_date = _parse_target_date(args.target_date)
     config = PriceForecastConfig(market_area=args.market_area)
     engine = create_engine(resolve_database_uri(args.database_uri))
@@ -1153,15 +1154,12 @@ def run_swiss_update(args: argparse.Namespace) -> int:
         print(f"Swiss update: the Swiss day-ahead price of {target_date} is not published yet.")
         return 0
     price, exaa, covariates, _ = load_oeds_inputs(engine, args.market_area, target_date, history)
-    if not exaa_is_stale(target_date) and exaa is not None:
-        # On fresh days only when Switzerland is not decoupled from the EXAA.
+    if exaa is not None:
+        # Only when Switzerland is not decoupled from the EXAA.
         exaa_day = exaa[(exaa.index >= target_hours[0]) & (exaa.index < target_hours[-1] + pd.Timedelta(hours=1))]
-        gap = abs(swiss.reindex(target_hours).mean() - exaa_day.mean())
-        if gap > config.swiss_fresh_max_gap:
-            print(
-                f"Swiss update: CH and EXAA of {target_date} are {gap:.0f} EUR/MWh apart "
-                f"(more than {config.swiss_fresh_max_gap:.0f}); forecast unchanged."
-            )
+        gap = float(swiss.reindex(target_hours).mean() - exaa_day.mean())
+        if swiss_gap_too_large(gap, target_date, config):
+            print(f"Swiss update: CH - EXAA of {target_date} is {gap:+.0f} EUR/MWh, too far apart; forecast unchanged.")
             return 0
     level = swiss_level(price, exaa, swiss, covariates, target_date, config)
     if level is None:

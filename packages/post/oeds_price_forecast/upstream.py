@@ -434,6 +434,15 @@ def stale_exaa_shift(
     return config.stale_spread_weight * float(spread.mean())
 
 
+def swiss_gap_too_large(gap: float, target_date: date, config: PriceForecastConfig) -> bool:
+    """Whether the Swiss update is skipped, from the daily mean CH - EXAA of the target
+    day: on days with stale EXAA only when CH is too far above, on fresh days in both
+    directions (`swiss_stale_max_gap`, `swiss_fresh_max_gap`)."""
+    if exaa_is_stale(target_date):
+        return gap > config.swiss_stale_max_gap
+    return abs(gap) > config.swiss_fresh_max_gap
+
+
 def swiss_level(
     price: pd.Series,
     exaa: pd.Series,

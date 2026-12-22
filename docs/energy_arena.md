@@ -109,6 +109,16 @@ October 2025 from 19.18 to 18.17. With the forecasts submitted on 7 and 14
 December 2026 the daily RMSE would have been 53.6 instead of 87.0 and 49.1
 instead of 63.3.
 
+The update is left out on a stale day when the daily mean of the Swiss price is
+more than 30 EUR/MWh above the EXAA (`swiss_stale_max_gap`). On 563 stale days
+from December 2021 to November 2026 (one base model, MLP-BOA) it changed the
+daily RMSE by -1.37 EUR/MWh with a gap of at most 30, by +0.1 with CH 30 to 100
+above and by +4.5 with CH more than 100 above. The limit gains 0.11 per stale
+day on 158 days until August 2026 (p 0.04) and 1.47 in the hindcast of
+September to December 2026 (33 stale days, which suggested the limit). There is
+no limit downwards: such days are rare, and on 7 December 2026 (CH 84 below the
+EXAA) the update took the daily RMSE from 93 to 58.
+
 Days with fresh EXAA get the same update, trained on the fresh days of the last
 728 days, but only when the daily means of CH and EXAA are at most 30 EUR/MWh
 apart (`swiss_fresh_max_gap`). With a larger gap Switzerland is decoupled from
