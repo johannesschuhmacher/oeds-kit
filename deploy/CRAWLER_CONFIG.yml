@@ -195,7 +195,7 @@ entsoe_api:
     # it; see docs/energy_arena.md. Enable on one server only.
     energy_arena:
       enable: false
-      schedule: 40 9,10 * * *
+      schedule: 20,40 9,10 * * *
       lookback_days: 14
       lookahead_days: 2
       run_post_scripts: true

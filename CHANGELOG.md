@@ -11,6 +11,11 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- The job `entsoe_api.energy_arena` also runs at 09:20 and 10:20 UTC. The
+  forecast is submitted at about 11:25 Europe/Berlin, and the run at 11:40
+  is a second chance. Existing installations keep their schedule; set
+  `20,40 9,10 * * *` there.
+
 - API keys no longer appear in crawler logs and alert mails. EIA, the ENTSO-E
   Web API and energyforecast.de take the key as a URL parameter, and failed
   requests logged the whole URL. Existing log files are not changed.
