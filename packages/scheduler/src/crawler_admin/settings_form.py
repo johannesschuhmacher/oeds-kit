@@ -9,9 +9,11 @@ The form is built from what is in ``CRAWLER_CONFIG.yml``: every simple value
 needs no code here. Labels below only make the fields easier to understand.
 """
 
+import os
 import re
 from io import StringIO
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any
 
 from dotenv import dotenv_values, set_key
@@ -223,10 +225,41 @@ def save_changes(root: Path, yaml_text: str, crawler: str, changes: dict[Setting
     return [] if written else ["Someone else changed the configuration meanwhile. Reload the page."]
 
 
+# variable in crawler/.env -> key below default.email in CRAWLER_CONFIG.yml
+MAIL_VARIABLES = {
+    "OEDS_EMAIL_TOADDRS": "toaddrs",
+    "OEDS_EMAIL_FROMADDR": "fromaddr",
+    "OEDS_EMAIL_MAILHOST": "mailhost",
+    "OEDS_EMAIL_USERNAME": "username",
+    "OEDS_EMAIL_PASSWORD": "password",
+}
+
+
+def saved_environment(env_path: Path) -> dict[str, str]:
+    """crawler/.env as it is now, on top of the variables this process started with."""
+
+    saved = dotenv_values(env_path) if env_path.is_file() and os.access(env_path, os.R_OK) else {}
+    return os.environ | {name: value or "" for name, value in saved.items()}
+
+
+def mail_settings(config: dict[str, Any], env_path: Path) -> dict[str, str]:
+    """Mail settings in use: crawler/.env goes before CRAWLER_CONFIG.yml."""
+
+    email = (config.get("default") or {}).get("email") or {}
+    values = saved_environment(env_path)
+    settings = {}
+    for variable, key in MAIL_VARIABLES.items():
+        fallback = email.get(key) or ""
+        settings[variable] = values.get(variable) or (
+            ", ".join(fallback) if isinstance(fallback, list) else str(fallback)
+        )
+    return settings
+
+
 def access_status(env_path: Path, crawler: str) -> dict[str, bool]:
     """Which access variables of a crawler have a value (template values do not count)."""
 
-    values = dotenv_values(env_path) if env_path.exists() else {}
+    values = saved_environment(env_path)
     _, variables = ACCESS.get(crawler, ("", []))
     return {
         name: any(
@@ -237,6 +270,16 @@ def access_status(env_path: Path, crawler: str) -> dict[str, bool]:
 
 
 def save_access(env_path: Path, values: dict[str, str]) -> None:
-    env_path.touch(exist_ok=True)
-    for name, value in values.items():
-        set_key(env_path, name, value)
+    """Write variables to crawler/.env; the next run reads them.
+
+    ``set_key`` replaces the file, which a file mounted into a container does not
+    allow, so it edits a copy whose text is then written in place.
+    """
+
+    with TemporaryDirectory() as folder:
+        copy = Path(folder) / ".env"
+        copy.write_text(env_path.read_text(encoding="utf-8") if env_path.exists() else "", encoding="utf-8")
+        for name, value in values.items():
+            set_key(copy, name, value)
+        env_path.write_text(copy.read_text(encoding="utf-8"), encoding="utf-8")
+    os.environ.update(values)  # the other admin pages read the variables of this process

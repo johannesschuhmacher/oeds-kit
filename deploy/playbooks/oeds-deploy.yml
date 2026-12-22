@@ -353,17 +353,18 @@
     ansible.builtin.copy:
       src: "{{ oeds_crawler_env_file }}"
       dest: "{{ oeds_runtime_dir }}/crawler/.env"
-      owner: root
+      owner: "1000"
       group: docker
       mode: "0640"
     no_log: true
     when: oeds_crawler_env_file | length > 0
-  # Only Docker Compose on the host reads crawler/.env.
+  # The admin UI saves access data and mail settings in crawler/.env, and every
+  # crawler run reads it.
   - name: Create or protect the crawler credentials file
     ansible.builtin.file:
       path: "{{ oeds_runtime_dir }}/crawler/.env"
       state: touch
-      owner: root
+      owner: "1000"
       group: docker
       mode: "0640"
       modification_time: preserve

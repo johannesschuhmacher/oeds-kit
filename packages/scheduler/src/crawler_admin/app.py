@@ -1308,3 +1308,9 @@ def _append_query_string(url: str, params: dict[str, str]) -> str:
         query_items.append((key, value))
     new_query = urlencode(query_items)
     return urlunsplit((split.scheme, split.netloc, split.path, new_query, split.fragment))
+
+
+# The NiceGUI pages use helpers of this module, so they are added at the end.
+from crawler_admin.settings_page import add_pages  # noqa: E402
+
+add_pages(app)

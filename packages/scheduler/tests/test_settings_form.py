@@ -5,9 +5,12 @@
 from pathlib import Path
 
 import yaml
+from crawler.common.local_env import run_environment
 from crawler_admin.settings_form import (
+    MAIL_VARIABLES,
     access_status,
     apply_changes,
+    mail_settings,
     save_access,
     save_changes,
 )
@@ -79,3 +82,28 @@ def test_template_values_count_as_missing_access(tmp_path):
 
     assert access_status(env, "entsoe_api") == {"ENTSOE_API_KEY": True}
     assert 'OTHER="x"' in env.read_text(encoding="utf-8")
+
+
+def test_mail_settings_in_env_go_before_the_yaml_file(tmp_path, monkeypatch):
+    for name in MAIL_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    env = tmp_path / ".env"
+    env.write_text('OEDS_EMAIL_TOADDRS="a@example.org"\n', encoding="utf-8")
+    config = {"default": {"email": {"toaddrs": ["old@example.org"], "mailhost": "smtp.example.org"}}}
+
+    settings = mail_settings(config, env)
+
+    assert settings["OEDS_EMAIL_TOADDRS"] == "a@example.org"
+    assert settings["OEDS_EMAIL_MAILHOST"] == "smtp.example.org"
+
+
+def test_a_run_gets_the_saved_key_but_keeps_the_installation_settings(tmp_path, monkeypatch):
+    monkeypatch.setenv("EIA_API_KEY", "old")
+    monkeypatch.setenv("OEDS_DB_HOST", "open-data")
+    (tmp_path / "crawler").mkdir()
+    (tmp_path / "crawler" / ".env").write_text('EIA_API_KEY="new"\nOEDS_DB_HOST="x"\n', encoding="utf-8")
+
+    environment = run_environment(tmp_path)
+
+    assert environment["EIA_API_KEY"] == "new"
+    assert environment["OEDS_DB_HOST"] == "open-data"

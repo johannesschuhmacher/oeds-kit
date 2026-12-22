@@ -2,39 +2,43 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Overview and settings of the data sources without YAML (trial with NiceGUI).
+"""Overview and settings of the data sources without YAML, built with NiceGUI.
 
-    OEDS_ADMIN_REPO_ROOT=<folder with CRAWLER_CONFIG.yml, crawler/.env and logs> \
-        python -m crawler_admin.settings_page --port 3011
+Part of the admin UI: ``/sources`` next to the older pages below ``/admin``.
 """
 
-import argparse
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from fastapi import FastAPI
 from nicegui import ui
-from oeds_scheduler_ui.factory import known_crawler_names
+from nicegui.run import io_bound
 
 from crawler_admin.app import (
     SCHEDULER_WEEKDAY_OPTIONS,
     _parse_schedule_into_form_state,
     _resolve_scheduler_schedule,
+    _send_test_email,
 )
 from crawler_admin.config_service import (
     get_repo_root,
     parse_yaml_text,
     read_config_text,
 )
+from crawler_admin.manual_run import start_run
 from crawler_admin.settings_form import (
     ACCESS,
+    MAIL_VARIABLES,
     SettingPath,
     access_status,
     editable_fields,
     effective,
     field_kind,
     field_label,
+    mail_settings,
     save_access,
     save_changes,
     source_name,
@@ -94,6 +98,8 @@ def next_run_text(schedule: str) -> str:
 
 
 def problem_text(status: SourceStatus, now: datetime) -> str:
+    if status.state == "failed" and status.problem.status == "interrupted":
+        return f"The run {ago(status.problem.started, now)} was interrupted, for example by a restart."
     if status.state == "failed":
         when, step = ago(status.problem.started, now), failed_follow_up(status.problem)
         if step:
@@ -120,8 +126,8 @@ def day_strip(runs: list[Run], now: datetime) -> None:
         for offset in reversed(range(STRIP_DAYS)):
             day = today - timedelta(days=offset)
             results = [
-                run.status for run in runs
-                if run.started.astimezone(LOCAL_TZ).date() == day and run.status in {"succeeded", "failed"}
+                run.has_failed for run in runs
+                if run.started.astimezone(LOCAL_TZ).date() == day and (run.status == "succeeded" or run.has_failed)
             ]
             cell = ui.element("div").classes(
                 "w-5 h-5 rounded-sm flex items-center justify-center text-white text-xs font-bold"
@@ -130,14 +136,18 @@ def day_strip(runs: list[Run], now: datetime) -> None:
                 cell.classes("border border-gray-200")
                 text = "no run recorded"
             else:
-                failed = results.count("failed")
-                cell.style(f"background: {FAILED if results[0] == 'failed' else OK}")
-                if results[0] == "failed":
+                failed = sum(results)
+                cell.style(f"background: {FAILED if results[0] else OK}")
+                if results[0]:
                     with cell:
                         ui.label("×")
                 text = f"{len(results) - failed} loaded" + (f", {failed} failed" if failed else "")
             with cell:
                 ui.tooltip(f"{day:%a %d %b}: {text}")
+
+
+def nav_link(text: str, target: str) -> None:
+    ui.link(text, target).classes("no-underline").style(f"color: {CONTROL}")
 
 
 def show_log(run: Run) -> None:
@@ -162,6 +172,9 @@ class OverviewPage:
 
     def build(self) -> None:
         with page_frame():
+            with ui.row().classes("w-full justify-end gap-6 pt-4 px-2 text-sm"):
+                nav_link("Alert mails", "/alert-mails")
+                nav_link("Advanced (YAML, gap filling)", "/admin")
             self.content()
         ui.timer(60, lambda: None if self.search else self.content.refresh())
 
@@ -173,7 +186,7 @@ class OverviewPage:
     def content(self) -> None:
         self.now = datetime.now(UTC)
         config = load_config(self.root)[1]
-        runs = read_runs(self.root)
+        runs = read_runs(self.root, config)
         self.topics = sources_by_topic(config)
         self.status = {
             name: source_status(config, name, runs.get(name, []), missing_access(self.root, name), self.now)
@@ -188,7 +201,7 @@ class OverviewPage:
             title = f"{len(problems)} of {len(active)} data sources need{'s' * (len(problems) == 1)} attention"
         else:
             title = f"All {len(active)} data sources are loading"
-        with ui.row().classes("w-full items-end justify-between gap-4 pt-10 pb-6 px-2"):
+        with ui.row().classes("w-full items-end justify-between gap-4 pt-4 pb-6 px-2"):
             with ui.column().classes("gap-1"):
                 ui.label(title).classes("text-3xl font-semibold tracking-tight")
                 ui.label(
@@ -211,7 +224,7 @@ class OverviewPage:
             with ui.row().classes("gap-1"):
                 if status.problem:
                     ui.button("Show log", on_click=lambda: show_log(status.problem)).props("flat no-caps dense")
-                ui.button("Open", on_click=lambda: ui.navigate.to(f"/source/{name}")).props("flat no-caps dense")
+                ui.button("Open", on_click=lambda: ui.navigate.to(f"/sources/{name}")).props("flat no-caps dense")
 
     @ui.refreshable_method
     def table(self) -> None:
@@ -247,7 +260,7 @@ class OverviewPage:
     def source_row(self, name: str) -> None:
         status = self.status[name]
         off = status.state == "off"
-        with ui.link(target=f"/source/{name}").classes(
+        with ui.link(target=f"/sources/{name}").classes(
             f"w-full {COLUMNS} py-2 border-b border-gray-100 no-underline hover:bg-gray-50 "
             + ("!text-gray-500" if off else "!text-gray-900")
         ):
@@ -256,7 +269,8 @@ class OverviewPage:
                 if not off:
                     day_strip(status.runs, self.now)
             loaded = ui.label(
-                "Off" if off
+                "Loading now" if status.running
+                else "Off" if off
                 else "No access" if status.state == "no access"
                 else "Failed" if status.state == "failed"
                 else ago(status.last_success, self.now) if status.last_success else "Not yet"
@@ -313,34 +327,71 @@ class SourcePage:
 
     def build(self) -> None:
         with page_frame("max-w-3xl"):
-            ui.link("← All data sources", "/").classes("no-underline pt-6 px-1").style(f"color: {CONTROL}")
+            with ui.row().classes("pt-6 px-1"):
+                nav_link("← All data sources", "/sources")
             self.content()
         self.save_bar()
+        ui.timer(3, self.watch_runs)
+
+    def watch_runs(self) -> None:
+        """Show a started or finished run without touching the form."""
+
+        current = [(run.path, run.status) for run in read_runs(self.root, self.config, self.crawler).get(self.crawler, [])]
+        if current != self.shown_runs:
+            self.header.refresh()
+            self.history.refresh()
+
+    async def load_now(self, job: str | None) -> None:
+        if self.changes or self.access:
+            ui.notify("Save or discard your changes first.", type="warning")
+        elif missing_access(self.root, self.crawler):
+            ui.notify("Enter the access data first.", type="warning")
+        elif reason := await io_bound(start_run, self.root, self.config, self.crawler, job):
+            ui.notify(f"Not started: {reason}", type="negative")
+        else:
+            ui.notify("Started")
 
     @ui.refreshable_method
     def content(self) -> None:
-        section = self.config[self.crawler]
-        now = datetime.now(UTC)
-        runs = read_runs(self.root).get(self.crawler, [])
-        status = source_status(self.config, self.crawler, runs, missing_access(self.root, self.crawler), now)
-        ui.label(source_name(self.crawler)).classes("text-3xl font-semibold tracking-tight pt-3 px-1")
-        if section.get("description"):
-            ui.label(section["description"]).classes("text-gray-600 px-1")
-        with ui.row().classes("w-full items-center justify-between gap-4 pt-4 px-1"):
-            if status.is_problem:
-                ui.label(problem_text(status, now)).classes("flex-1 min-w-60 break-words").style(f"color: {FAILED}")
-            else:
-                ui.label(self.state_text(status, now))
-            if status.state != "off":
-                day_strip(runs, now)
+        self.header()
         with ui.tabs().props("no-caps align=left dense").classes("mt-4 w-full border-b border-gray-200") as tabs:
             settings = ui.tab("Settings")
             history = ui.tab("Runs")
         with ui.tab_panels(tabs, value=settings).props(":animated=false").classes("w-full bg-transparent"):
             with ui.tab_panel(settings).classes("p-0 gap-0"):
-                self.settings(section)
+                self.settings(self.config[self.crawler])
             with ui.tab_panel(history).classes("p-0 gap-0"):
-                self.history(runs, now)
+                self.history()
+
+    @ui.refreshable_method
+    def header(self) -> None:
+        section = self.config[self.crawler]
+        now = datetime.now(UTC)
+        runs = read_runs(self.root, self.config, self.crawler).get(self.crawler, [])
+        self.shown_runs = [(run.path, run.status) for run in runs]
+        status = source_status(self.config, self.crawler, runs, missing_access(self.root, self.crawler), now)
+        with ui.row().classes("w-full items-center justify-between gap-4 pt-3 px-1"):
+            ui.label(source_name(self.crawler)).classes("text-3xl font-semibold tracking-tight")
+            if self.jobs() == [None]:
+                button = ui.button("Load now", on_click=lambda: self.load_now(None)).props("outline no-caps")
+                if status.running:
+                    button.disable()
+        if section.get("description"):
+            ui.label(section["description"]).classes("text-gray-600 px-1")
+        with ui.row().classes("w-full items-center justify-between gap-4 pt-4 px-1"):
+            if status.running:
+                ui.label(f"Loading since {clock(status.running.started, now)}.")
+            elif status.is_problem:
+                ui.label(problem_text(status, now)).classes("flex-1 min-w-60 break-words").style(f"color: {FAILED}")
+            else:
+                ui.label(self.state_text(status, now))
+            if runs or status.state != "off":
+                day_strip(runs, now)
+
+    def jobs(self) -> list[str | None]:
+        """Named runs, or ``[None]`` for a source with a single run."""
+
+        return list(self.config[self.crawler].get("jobs") or {}) or [None]
 
     def state_text(self, status: SourceStatus, now: datetime) -> str:
         if status.state == "off":
@@ -348,7 +399,10 @@ class SourcePage:
         loaded = f"Loaded {ago(status.last_success, now)}." if status.last_success else "Not loaded yet."
         return loaded + (f" Next run {clock(status.next_run, now)}." if status.next_run else "")
 
-    def history(self, runs: list[Run], now: datetime) -> None:
+    @ui.refreshable_method
+    def history(self) -> None:
+        now = datetime.now(UTC)
+        runs = read_runs(self.root, self.config, self.crawler).get(self.crawler, [])
         if not runs:
             ui.label("No runs recorded yet.").classes("text-gray-600 pt-6 px-1")
         several = len({run.job for run in runs}) > 1
@@ -360,7 +414,7 @@ class SourcePage:
                 if several:
                     ui.label(run.job.replace("_", " ").capitalize()).classes("flex-1")
                 result = ui.label({"succeeded": "Loaded"}.get(run.status, run.status.capitalize())).classes("w-20")
-                if run.status == "failed":
+                if run.has_failed:
                     result.classes("font-semibold").style(f"color: {FAILED}")
                 ui.label("" if run.status == "running" else took).classes("w-16 text-right tabular-nums text-gray-600")
                 ui.button("Log", on_click=lambda r=run: show_log(r)).props("flat no-caps dense")
@@ -368,9 +422,9 @@ class SourcePage:
     def settings(self, section: dict[str, Any]) -> None:
         if self.crawler in ACCESS:
             self.access_section()
-        jobs = list(section.get("jobs") or {})
+        jobs = self.jobs()
         fields, yaml_only = editable_fields(section)
-        if not jobs:
+        if jobs == [None]:
             heading("Schedule")
             self.run_controls(None)
             if fields:
@@ -385,7 +439,9 @@ class SourcePage:
             self.setting((key,))
         if yaml_only:
             names = ", ".join(dict.fromkeys(field_label(key)[0] for key in yaml_only))
-            ui.label(f"Only in the YAML editor: {names}").classes("text-sm text-gray-500 pt-6 px-1")
+            with ui.row().classes("text-sm text-gray-600 pt-6 px-1 gap-1"):
+                ui.label(f"Set in the YAML editor: {names}.")
+                nav_link("Open the editor", "/admin/editor")
 
     def job_panel(self, job: str, yaml_only: list[str]) -> None:
         section = self.config[self.crawler]["jobs"][job] or {}
@@ -395,15 +451,29 @@ class SourcePage:
         on = self.value(job_path(job, "enable")) is True
         if not on and "schedule" not in section and "schedule" not in self.config[self.crawler]:
             # It would get the default schedule, but such a run loads a long history once.
-            with row(title, "Started once by hand, not on a schedule."):
-                pass
+            with row(title, "Loads the history once. Started by hand, not on a schedule."):
+                ui.button("Load now", on_click=lambda: self.confirm_long_run(job)).props("outline no-caps dense")
             return
         with ui.expansion(title, caption="On" if on else "Off").classes(
             "w-full border border-gray-200 rounded mb-2"
         ).props("header-class=font-medium") as panel:
             self.run_controls(job, lambda on: panel.props(f"caption={'On' if on else 'Off'}"))
+            with row("Load now", "One run with the saved settings."):
+                ui.button("Load now", on_click=lambda: self.load_now(job)).props("outline no-caps dense")
             for key in fields:
                 self.setting(job_path(job, key))
+
+    def confirm_long_run(self, job: str) -> None:
+        async def start() -> None:
+            dialog.close()
+            await self.load_now(job)
+
+        with ui.dialog(value=True) as dialog, ui.card():
+            ui.label("Load the whole history?").classes("text-lg font-semibold")
+            ui.label("This can take hours and a lot of disk space. Until it is done, this source loads nothing else.")
+            with ui.row().classes("w-full justify-end"):
+                ui.button("Cancel", on_click=dialog.close).props("flat no-caps")
+                ui.button("Load history", on_click=start).props("unelevated no-caps")
 
     def run_controls(self, job: str | None, on_switch=lambda on: None) -> None:
         path = job_path(job, "enable")
@@ -596,27 +666,88 @@ def number_input(label: str, value: str, low: int, high: int, on_change) -> None
     ).props("dense outlined").classes("w-32")
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(prog="python -m crawler_admin.settings_page")
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=3011)
-    args = parser.parse_args()
-    root = get_repo_root()
-    known_crawler_names()  # takes seconds the first time; otherwise the first save waits for it
+# --- alert mails ------------------------------------------------------------
 
-    @ui.page("/")
+class MailPage:
+    """Who gets a mail when a source fails. Stored in crawler/.env, not in the YAML file."""
+
+    FIELDS = (
+        ("OEDS_EMAIL_TOADDRS", "Recipients", "Separate several addresses with commas."),
+        ("OEDS_EMAIL_FROMADDR", "Sender", ""),
+        ("OEDS_EMAIL_MAILHOST", "Mail server", "For example smtp.example.org."),
+        ("OEDS_EMAIL_USERNAME", "User name", "Only if the mail server asks for a login."),
+        ("OEDS_EMAIL_PASSWORD", "Password", ""),
+    )
+
+    def __init__(self, root: Path) -> None:
+        self.env_path = root / "crawler" / ".env"
+        self.saved = mail_settings(load_config(root)[1], self.env_path)
+        self.entered: dict[str, str] = {}
+
+    def build(self) -> None:
+        with page_frame("max-w-3xl"):
+            with ui.row().classes("pt-6 px-1"):
+                nav_link("← All data sources", "/sources")
+            ui.label("Alert mails").classes("text-3xl font-semibold tracking-tight pt-3 px-1")
+            ui.label("When a run fails, the recipients get a mail, at most one per hour and source.").classes(
+                "text-gray-600 pb-4 px-1"
+            )
+            for name, label, help_text in self.FIELDS:
+                secret = name.endswith("PASSWORD")
+                with row(label, "Saved. Enter a new value to replace it." if secret and self.saved[name] else help_text):
+                    ui.input(
+                        value="" if secret else self.saved[name],
+                        placeholder="••••••••" if secret and self.saved[name] else "",
+                        password=secret,
+                        on_change=lambda e, n=name: self.entered.update({n: (e.value or "").strip()}),
+                    ).props(f'dense outlined autocomplete=off aria-label="{label}"').classes("w-80")
+            with ui.row().classes("pt-6 gap-3 px-1"):
+                ui.button("Save", on_click=self.save).props("unelevated no-caps")
+                ui.button("Send test mail", on_click=self.send_test).props("outline no-caps")
+
+    def save(self) -> bool:
+        values = {name: value for name, value in self.entered.items() if value != self.saved[name]}
+        if not values.get("OEDS_EMAIL_PASSWORD"):
+            values.pop("OEDS_EMAIL_PASSWORD", None)  # an empty field keeps the saved password
+        recipients = re.split(r"[,;\s]+", values.get("OEDS_EMAIL_TOADDRS", ""))
+        if any(address and "@" not in address for address in recipients):
+            ui.notify("Not saved: a recipient is not a mail address.", type="negative")
+            return False
+        if values:
+            save_access(self.env_path, values)
+            self.saved.update(values)
+        ui.notify("Saved", type="positive")
+        return True
+
+    async def send_test(self) -> None:
+        if not self.save():
+            return
+        email = {key: self.saved[name] for name, key in MAIL_VARIABLES.items()}
+        email["toaddrs"] = [address for address in re.split(r"[,;\s]+", email["toaddrs"]) if address]
+        try:
+            await io_bound(_send_test_email, "test", {"email": email})
+        except Exception as exc:  # the mail server's answer is what the user needs to see
+            ui.notify(f"No mail sent: {exc}", type="negative", timeout=0, close_button=True)
+        else:
+            ui.notify(f"Test mail sent to {', '.join(email['toaddrs'])}", type="positive")
+
+
+def add_pages(app: FastAPI) -> None:
+    root = get_repo_root()
+
+    @ui.page("/sources")
     def overview() -> None:
         OverviewPage(root).build()
 
-    @ui.page("/source/{crawler}")
+    @ui.page("/sources/{crawler}")
     def source(crawler: str) -> None:
         if crawler == "default" or crawler not in load_config(root)[1]:
-            ui.navigate.to("/")
+            ui.navigate.to("/sources")
             return
         SourcePage(root, crawler).build()
 
-    ui.run(host=args.host, port=args.port, title="OEDS data sources", reload=False, show=False)
+    @ui.page("/alert-mails")
+    def alert_mails() -> None:
+        MailPage(root).build()
 
-
-if __name__ == "__main__":
-    main()
+    ui.run_with(app, title="OEDS data sources", show_welcome_message=False)

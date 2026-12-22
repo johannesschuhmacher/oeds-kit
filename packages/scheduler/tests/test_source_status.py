@@ -65,7 +65,7 @@ def test_failed_log_gives_step_and_reason_without_keys(tmp_path):
         encoding="utf-8",
     )
 
-    [failed] = read_runs(tmp_path)["mastr"]
+    [failed] = read_runs(tmp_path, {})["mastr"]
 
     assert failed.status == "failed"
     assert failed_follow_up(failed) == "oeds-post refresh map"

@@ -11,6 +11,15 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- New pages in the admin UI for people who do not edit YAML: `/sources` shows
+  whether every data source loads, with a form for schedule, settings and access
+  data, the logs of its runs and "Load now"; `/alert-mails` sets up the mails
+  about failed runs. They are built with NiceGUI. The older pages stay at `/admin`.
+- `runtime/crawler/.env` is mounted into the crawler containers and read for
+  every run, so a new key works without recreating them. The file now belongs to
+  UID 1000 (mode `0640`), because the admin UI writes it.
+- The scheduler keeps 2000 run logs instead of 200, so weekly jobs keep theirs.
+
 - `powerplantmatching` empties and refills `eic_geo_location` instead of
   dropping it. Since the plant availability map reads this table, the drop
   failed, and the EIC locations were no longer updated.

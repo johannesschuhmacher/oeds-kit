@@ -25,6 +25,7 @@ from pathlib import Path
 from threading import Lock, Thread
 from typing import Any, Sequence, TextIO
 
+from crawler.common.local_env import run_environment
 from oeds_scheduler_ui.locks import CrawlerLock
 from oeds_scheduler_ui.planner import SchedulerJobPlan
 
@@ -229,6 +230,7 @@ class CrawlerJobRunner:
                 argv,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                env=run_environment(self.config_path.resolve().parent),
                 timeout=timeout,
                 check=False,
             )
