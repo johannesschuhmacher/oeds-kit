@@ -20,6 +20,10 @@ The former module repositories keep their own history in
   UID 1000 (mode `0640`), because the admin UI writes it.
 - The scheduler keeps 2000 run logs instead of 200, so weekly jobs keep theirs.
 
+- API keys no longer appear in crawler logs and alert mails. EIA, the ENTSO-E
+  Web API and energyforecast.de take the key as a URL parameter, and failed
+  requests logged the whole URL. Existing log files are not changed.
+
 - `powerplantmatching` empties and refills `eic_geo_location` instead of
   dropping it. Since the plant availability map reads this table, the drop
   failed, and the EIC locations were no longer updated.

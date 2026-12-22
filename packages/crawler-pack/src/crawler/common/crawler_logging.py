@@ -12,6 +12,7 @@ The logger is named after the crawler: the scheduler sends alert mails through
 import json
 import logging
 import os
+import re
 import threading
 import time
 from logging.handlers import RotatingFileHandler, SMTPHandler
@@ -20,6 +21,19 @@ from pathlib import Path
 DEFAULT_EMAIL_RATE_LIMIT_SECONDS = 60 * 60
 DEFAULT_LOG_FILE_MAX_BYTES = 100 * 1024 * 1024
 DEFAULT_LOG_FILE_BACKUP_COUNT = 5
+KEY_IN_URL = re.compile(r"([?&](?:api_?key|securityToken|access_token|token)=)[^&\s'\")]+", re.IGNORECASE)
+
+
+class KeyMaskingFormatter(logging.Formatter):
+    """Hide API keys in logged URLs.
+
+    Some sources take the key as a URL parameter, and requests/urllib3 put the
+    URL into warnings and exceptions. Masking the formatted text also covers
+    tracebacks and, because the handlers share the formatter, the alert mails.
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        return KEY_IN_URL.sub(r"\1***", super().format(record))
 
 
 class RateLimitedSMTPHandler(SMTPHandler):
