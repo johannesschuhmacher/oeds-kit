@@ -10,7 +10,7 @@ from typing import Any
 import os
 import re
 
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 _LOADED_DOTENV_PATHS: set[Path] = set()
 
@@ -31,6 +31,23 @@ def load_crawler_dotenv(repo_root: Path | None = None) -> None:
     if dotenv_path.exists():
         load_dotenv(dotenv_path=dotenv_path, override=False)
     _LOADED_DOTENV_PATHS.add(dotenv_path)
+
+
+def run_environment(repo_root: Path) -> dict[str, str]:
+    """Environment for one crawler run, with the access data and mail settings
+    that crawler/.env holds now.
+
+    The scheduler got its own environment when it started. Reading the file for
+    each run lets a new key work without a restart. Other ``OEDS_*`` settings
+    belong to the installation (Compose sets them) and stay as they are.
+    """
+
+    path = get_crawler_env_path(repo_root)
+    saved = dotenv_values(path) if path.is_file() and os.access(path, os.R_OK) else {}
+    return os.environ | {
+        name: value for name, value in saved.items()
+        if value is not None and (not name.startswith("OEDS_") or name.startswith("OEDS_EMAIL_"))
+    }
 
 
 def apply_email_env_overrides(config: dict[str, Any] | None, repo_root: Path | None = None) -> dict[str, Any] | None:
