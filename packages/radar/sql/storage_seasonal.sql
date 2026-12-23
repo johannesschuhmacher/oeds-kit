@@ -16,7 +16,7 @@ SELECT
     h.median_pct,
     d.full_pct - h.median_pct AS deviation_pp,
     h.years_n
-FROM radar_gie.daily_inventory AS d
+FROM gie_agsi_alsi.daily_inventory AS d
 CROSS JOIN LATERAL (
     SELECT
         percentile_cont(0.5) WITHIN GROUP (ORDER BY p.full_pct) AS median_pct,
