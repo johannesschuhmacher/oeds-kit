@@ -15,9 +15,8 @@
 -- For each area and gas day the most recently fetched row wins.
 -- AGSI revises past days; values can therefore change between fetches.
 --
--- Coverage: full history for DE and EU only; NL, IT, FR, AT from 2026-11-14 on, ES not at
--- all. Further areas appear here as soon as the crawler delivers them (the area filter
--- already lists them).
+-- Coverage (checked 2026-12-22): DE, EU, AT, FR, IT and NL from 2011-01-01. ES is missing;
+-- it appears here as soon as the crawler delivers it (the area filter already lists it).
 
 CREATE SCHEMA IF NOT EXISTS radar;
 

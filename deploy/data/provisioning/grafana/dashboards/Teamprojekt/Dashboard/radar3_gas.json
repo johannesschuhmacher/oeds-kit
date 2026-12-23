@@ -1,7 +1,7 @@
 {
   "uid": "radar3-gas",
   "title": "Radar 3 – Gas",
-  "description": "Gasspeicher (GIE AGSI): Ampel, Füllstand, Jahresvergleich, Abstand zum Median und Erweiterungen 2.1–2.3 (noch nicht evaluiert). Quelle auf dem OEDS: gie_agsi_alsi.daily_inventory über radar.stg_gas_storage_daily (packages/radar/sql). Vollständige Historie nur für DE und EU, Spanien fehlt. Gaspreis (TTF täglich) und Gasimporte (ENTSOG, Eurostat) sind hier noch nicht enthalten, weil ihre Quellen auf dem OEDS fehlen bzw. noch nicht portiert sind.",
+  "description": "Gasspeicher (GIE AGSI): Ampel, Füllstand, Jahresvergleich, Abstand zum Median und Erweiterungen 2.1–2.3 (noch nicht evaluiert). Quelle auf dem OEDS: gie_agsi_alsi.daily_inventory über radar.stg_gas_storage_daily (packages/radar/sql). Historie ab 2011 für DE, EU, AT, FR, IT und NL, Spanien fehlt. Gaspreis (TTF täglich) und Gasimporte (ENTSOG, Eurostat) sind hier noch nicht enthalten, weil ihre Quellen auf dem OEDS fehlen bzw. noch nicht portiert sind.",
   "tags": [
     "radar3"
   ],

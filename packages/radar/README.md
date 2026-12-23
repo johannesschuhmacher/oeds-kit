@@ -50,10 +50,9 @@ which also drops `radar.ind_gas_ext_daily` and `radar.ind_gas_ref_daily`), then 
 
 ### Limits
 
-- Source is the live crawler `gie_agsi_alsi` only. It has the full history for DE and EU; NL,
-  IT, FR and AT only from 2026-11-14, so their comparison with previous years stays empty until
-  the history is backfilled. Spain (ES) is missing. GIE revises past days, so values can change
-  slightly between fetches.
+- Source is the live crawler `gie_agsi_alsi` only. AGSI covers DE, EU, AT, FR, IT and NL from
+  2011-01-01, ALSI from 2012-01-01 (history for AT/FR/IT/NL backfilled 2026-12-22). Spain (ES)
+  is missing. GIE revises past days, so values can change slightly between fetches.
 - Nothing refreshes `radar.ind_gas_daily` automatically yet; until it is refreshed, the
   indicator panels stop at the last refresh while "Letzter Datentag" (staging) moves on.
 - Not in this dashboard yet: daily TTF price (no daily TTF source on the VM), gas imports
