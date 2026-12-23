@@ -74,3 +74,34 @@ N entry points (`radar.gas_import_points`). Apply `sql/gas_import_routes.sql` li
   Checked on DE only. Utilisation above 100 % is kept and flagged, never capped.
 - Marker positions are approximate (an anchor in the exporting country), not the
   physical location of the points. LNG terminals are not included (see `radar.v_lng_utilisation`).
+
+## Gas origin (estimate)
+
+Origin mix per country and month by proportional flow tracing over `radar.gas_entries`
+(ENTSOG): local sources have a known origin (LNG, own production, storage withdrawal, pipelines
+from outside the traced network listed in `radar.cfg_gas_external_origin`), flows between
+countries carry the exporter's mix, gas mixes completely inside a country. Results in
+`radar.gas_origin_monthly` (share per origin, gas retained in the country) and
+`radar.gas_origin_balance_monthly` (inflow/outflow check per country).
+
+Apply `sql/gas_import_routes.sql`, then `sql/gas_origin.sql`, then run (from the repository root,
+with the group database variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` set):
+
+```bash
+uv run --package oeds-radar python -m energy_radar.gas_origin --start 2024-01
+```
+
+Each run replaces the months it computes; the current month is partial.
+
+### Limits
+
+- An estimate under the complete-mixing assumption, not measured origin. Storage withdrawal is
+  its own origin ('storage'); what was injected months earlier is not traced.
+- `radar.cfg_gas_external_origin` (e.g. TAP = AZ, TurkStream = RU, UA = unknown) is an
+  assumption from public pipeline facts. Review it.
+- 'unknown' = exports above recorded inflows. On 2026-12-23 mainly CH, UK and FI (no ENTSOG
+  entry data) and UA -> SK. AT has no storage entries and no entries from DE in the data, so
+  its mix rests on SK/IT inflows only.
+- French LNG terminals have no ENTSOG flows; for countries without any ENTSOG LNG flow, GIE
+  ALSI send-out (`radar.v_lng_utilisation`, areas DE/FR/IT/NL) is used instead.
+- Flow cleaning (VIP, double reporting, plausibility cap) as in the import map.

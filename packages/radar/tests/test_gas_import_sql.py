@@ -2,29 +2,35 @@
 #
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Static checks of the gas import routes SQL and dashboard (no database needed)."""
+"""Static checks of the gas import routes / origin SQL and dashboard (no database needed)."""
 
 import json
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[3]
 SQL_FILE = ROOT / "packages/radar/sql/gas_import_routes.sql"
+ORIGIN_SQL = ROOT / "packages/radar/sql/gas_origin.sql"
 DASHBOARD = (
     ROOT
     / "deploy/data/provisioning/grafana/dashboards/Teamprojekt/Dashboard/gas_import_routes.json"
 )
 
 
-def sql_text():
-    return re.sub(r"--[^\n]*", "", SQL_FILE.read_text(encoding="utf-8")).lower()
+def sql_text(path=SQL_FILE):
+    return re.sub(r"--[^\n]*", "", path.read_text(encoding="utf-8")).lower()
 
 
-def test_idempotent_and_non_destructive():
-    text = sql_text()
+@pytest.mark.parametrize("path", [SQL_FILE, ORIGIN_SQL], ids=lambda p: p.name)
+def test_idempotent_and_non_destructive(path):
+    text = sql_text(path)
     assert "create schema if not exists radar" in text
     assert not re.search(r"\b(drop|truncate|delete|insert|update|grant|alter)\b", text)
-    for statement in re.findall(r"create\s+[^;(]*?\b(?:view|function|table)\b", text):
+    for statement in re.findall(
+        r"create\s+[^;(]*?\b(?:view|function|table)\b(?:\s+if\s+not\s+exists)?", text
+    ):
         assert "or replace" in statement or "if not exists" in statement, statement
 
 
