@@ -165,15 +165,19 @@ already carry the weather.
 ## Schedule
 
 The job `energy_arena` of the crawler `entsoe_api` loads the ENTSO-E data, runs
-the forecast and then submits it, at 09:40 and 10:40 UTC:
+the forecast and then submits it, at 09:20, 09:40, 10:20 and 10:40 UTC:
 
-| | 09:40 UTC | 10:40 UTC | Deadline |
+| | 09:20 and 09:40 UTC | 10:20 and 10:40 UTC | Deadline |
 | --- | --- | --- | --- |
-| Winter (CET) | 10:40, EXAA may still be missing | 11:40, submits | 11:00 UTC |
-| Summer (CEST) | 11:40, submits | 12:40, too late, nothing submitted | 10:00 UTC |
+| Winter (CET) | 10:20 and 10:40, before the EXAA auction result | 11:20 and 11:40, submit | 11:00 UTC |
+| Summer (CEST) | 11:20 and 11:40, submit | 12:20 and 12:40, too late, nothing submitted | 10:00 UTC |
 
 EXAA prices appear in the ENTSO-E File Library around 11:10 Europe/Berlin
-(09:10 UTC in summer, 10:10 UTC in winter). A run takes about three to four minutes
+(09:10 UTC in summer, 10:10 UTC in winter). On 241 trading days from October
+2025 to December 2026 they were complete by 11:20 on at least 87 % and by 11:40
+on at least 93 % of the days (later corrections overwrite the time stamp). The
+run at 11:20 submits early, the one at 11:40 covers days with late EXAA prices
+or a failed first run. A run takes about three to four minutes
 to the submission; the job skips the forecast's backtest (`--backtest-days 0`),
 which would add about a minute per backtest day. A second submission on the same day replaces the
 first. The daily forecast at 12:35 UTC
@@ -196,7 +200,7 @@ entsoe_api:
   jobs:
     energy_arena:
       enable: true
-      schedule: 40 9,10 * * *
+      schedule: 20,40 9,10 * * *
       lookback_days: 14
       lookahead_days: 2
       run_post_scripts: true

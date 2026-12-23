@@ -11,6 +11,11 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- The job `entsoe_api.energy_arena` also runs at 09:20 and 10:20 UTC. The
+  forecast is submitted at about 11:25 Europe/Berlin, and the run at 11:40
+  is a second chance. Existing installations keep their schedule; set
+  `20,40 9,10 * * *` there.
+
 - New pages in the admin UI for people who do not edit YAML: `/sources` shows
   whether every data source loads, with a form for schedule, settings and access
   data, the logs of its runs and "Load now"; `/alert-mails` sets up the mails
