@@ -93,6 +93,10 @@ uv run --package oeds-radar python -m energy_radar.gas_origin --start 2024-01
 
 Each run replaces the months it computes; the current month is partial.
 
+Dashboard `Teamprojekt/Dashboard/gas_origin.json` (uid `radar-gas-origin`, variables `$country`,
+`$origin`): a map of the dependency on `$origin` and the origin mix of all countries (latest month
+in range), the origin mix of `$country` and the `$origin` gas retained per country over time.
+
 ### Limits
 
 - An estimate under the complete-mixing assumption, not measured origin. Storage withdrawal is

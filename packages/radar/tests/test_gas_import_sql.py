@@ -13,10 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 SQL_FILE = ROOT / "packages/radar/sql/gas_import_routes.sql"
 ORIGIN_SQL = ROOT / "packages/radar/sql/gas_origin.sql"
-DASHBOARD = (
-    ROOT
-    / "deploy/data/provisioning/grafana/dashboards/Teamprojekt/Dashboard/gas_import_routes.json"
-)
+DASHBOARDS = ROOT / "deploy/data/provisioning/grafana/dashboards/Teamprojekt/Dashboard"
 
 
 def sql_text(path=SQL_FILE):
@@ -34,19 +31,27 @@ def test_idempotent_and_non_destructive(path):
         assert "or replace" in statement or "if not exists" in statement, statement
 
 
-def test_dashboard_uses_only_objects_from_this_file():
+@pytest.mark.parametrize(
+    "file, uid",
+    [
+        ("gas_import_routes.json", "radar-gas-import-routes"),
+        ("gas_origin.json", "radar-gas-origin"),
+    ],
+)
+def test_dashboard_uses_only_objects_from_these_files(file, uid):
     created = set(
         re.findall(
-            r"create\s+or\s+replace\s+(?:view|function)\s+(radar\.\w+)", sql_text()
+            r"create\s+(?:or\s+replace\s+)?(?:view|function|table)\s+(?:if\s+not\s+exists\s+)?(radar\.\w+)",
+            sql_text() + sql_text(ORIGIN_SQL),
         )
     )
-    raw = DASHBOARD.read_text(encoding="utf-8")
+    raw = (DASHBOARDS / file).read_text(encoding="utf-8")
     dashboard = json.loads(raw)
-    assert dashboard["uid"] == "radar-gas-import-routes"
+    assert dashboard["uid"] == uid
     used = {obj.lower() for obj in re.findall(r"radar\.\w+", raw)}
     assert used and used <= created, used - created
-    for uid in re.findall(r'"uid": "([^"]+)"', json.dumps(dashboard["panels"])):
-        assert uid == "P6EAA63344BCC9F38", uid
+    for ds_uid in re.findall(r'"uid": "([^"]+)"', json.dumps(dashboard["panels"])):
+        assert ds_uid == "P6EAA63344BCC9F38", ds_uid
 
 
 def test_every_entsog_country_key_has_a_location():
