@@ -189,6 +189,7 @@ your SMTP service. Syntax errors before callback initialization cannot send mail
 | --- | --- |
 | `oeds-install-host-prep.yml` | OS repositories, SELinux policy, Docker packages |
 | `oeds-install-post.yml` | Post-processing SQL functions, safe to rerun |
+| `oeds-install-radar.yml` | Energy Radar SQL (`packages/radar/sql/*.sql`) in file name order; skipped with a warning until `gie_agsi_alsi.daily_inventory` exists (first GIE crawl); imported by `oeds-install-crawlers.yml` |
 | `oeds-install-crawlers.yml` | Complete stack (database, Grafana, pgAdmin, PostgREST, scheduler and admin UI) on a prepared host, smoke test and post-processing SQL; also the update |
 | `oeds-deploy.yml` | Stage, build, optional backup, switch; imported by `oeds-install-crawlers.yml` |
 | `oeds-smoke-test.yml` | Service/database health checks, `oeds-crawl --list` and an offline crawler run in the built image |
