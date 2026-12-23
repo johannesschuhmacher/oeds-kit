@@ -94,8 +94,10 @@ uv run --package oeds-radar python -m energy_radar.gas_origin --start 2024-01
 Each run replaces the months it computes; the current month is partial.
 
 Dashboard `Teamprojekt/Dashboard/gas_origin.json` (uid `radar-gas-origin`, variables `$country`,
-`$origin`): a map of the dependency on `$origin` and the origin mix of all countries (latest month
-in range), the origin mix of `$country` and the `$origin` gas retained per country over time.
+`$origin`), one row per question: where the gas entering `$country` comes from (latest month and
+monthly mix), where `$origin` gas ends up (map of the latest month and retained gas per country
+over time), and the origin mix of all countries in the latest month in range, sorted by share of
+`unknown`. Each origin has one fixed colour in all panels.
 
 ### Limits
 
