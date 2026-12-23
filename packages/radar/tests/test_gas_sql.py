@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 SQL = ROOT / "packages/radar/sql"
 GAS_FILES = ["gas_storage_staging.sql", "gas_indicators.sql", "gas_indicators_ext.sql"]
 DASHBOARD = ROOT / "deploy/data/provisioning/grafana/dashboards/Teamprojekt/Dashboard/radar3_gas.json"
-SOURCE_SCHEMAS = ("radar_gie.", "gie_agsi_alsi.")
+SOURCE_SCHEMAS = ("gie_agsi_alsi.",)
 CREATED = re.compile(
     r"create\s+(?:or\s+replace\s+)?(?:materialized\s+)?view\s+(?:if\s+not\s+exists\s+)?(radar\.\w+)",
     re.IGNORECASE,
