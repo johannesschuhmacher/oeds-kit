@@ -45,6 +45,13 @@ x-oeds-python-service: &oeds-python-service
       target: /app/CRAWLER_CONFIG.yml
       bind:
         create_host_path: false
+    # Read again for every run, so a key saved in the admin UI works at once.
+    - type: bind
+      source: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/crawler/.env
+      target: /app/crawler/.env
+      read_only: true
+      bind:
+        create_host_path: false
     - type: bind
       source: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/crawler/data
       target: /app/crawler/data
@@ -193,10 +200,18 @@ services:
       OEDS_ADMIN_HOST: 0.0.0.0
       OEDS_ADMIN_PORT: "3010"
       OEDS_ADMIN_STATE_DIR: /var/lib/oeds-admin
+      # Address of Grafana in the browser, for the links on the page /data-flow.
+      OEDS_GRAFANA_URL: ${OEDS_GRAFANA_URL:-http://localhost:${OEDS_GRAFANA_PORT:-3006}}
     volumes:
       - type: bind
         source: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/CRAWLER_CONFIG.yml
         target: /app/CRAWLER_CONFIG.yml
+        bind:
+          create_host_path: false
+      # Writable: the page /sources saves access data and mail settings here.
+      - type: bind
+        source: ${OEDS_RUNTIME_DIR:-/open_energy_data_server/runtime}/crawler/.env
+        target: /app/crawler/.env
         bind:
           create_host_path: false
       - type: bind

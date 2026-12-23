@@ -25,6 +25,7 @@ from pathlib import Path
 from threading import Lock, Thread
 from typing import Any, Sequence, TextIO
 
+from crawler.common.local_env import run_environment
 from oeds_scheduler_ui.locks import CrawlerLock
 from oeds_scheduler_ui.planner import SchedulerJobPlan
 
@@ -32,7 +33,7 @@ logger = logging.getLogger(__name__)
 
 EXIT_SKIPPED = 3
 DEFAULT_MAX_PARALLEL_RUNS = 3
-DEFAULT_KEEP_RUN_LOGS = 200
+DEFAULT_KEEP_RUN_LOGS = 2000  # more than a week, so weekly jobs keep their last log
 
 
 @dataclass(frozen=True)
@@ -229,6 +230,7 @@ class CrawlerJobRunner:
                 argv,
                 stdout=log,
                 stderr=subprocess.STDOUT,
+                env=run_environment(self.config_path.resolve().parent),
                 timeout=timeout,
                 check=False,
             )

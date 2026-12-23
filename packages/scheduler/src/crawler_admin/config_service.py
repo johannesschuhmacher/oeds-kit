@@ -941,6 +941,7 @@ def _determine_card_state(
 def _create_roundtrip_yaml() -> YAML:
     yaml_rt = YAML()
     yaml_rt.preserve_quotes = True
+    yaml_rt.width = 4096  # do not wrap long values when saving
     yaml_rt.indent(mapping=2, sequence=4, offset=2)
     return yaml_rt
 

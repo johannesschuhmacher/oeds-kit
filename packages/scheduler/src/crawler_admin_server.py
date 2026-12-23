@@ -8,10 +8,12 @@ import os
 
 import uvicorn
 from crawler.common.local_env import load_crawler_dotenv
+from oeds_scheduler_ui.factory import known_crawler_names
 
 
 def main() -> None:
     load_crawler_dotenv()
+    known_crawler_names()  # takes seconds the first time; otherwise the first save waits for it
 
     host = os.getenv("OEDS_ADMIN_HOST", "127.0.0.1")
     port = int(os.getenv("OEDS_ADMIN_PORT", "3010"))
