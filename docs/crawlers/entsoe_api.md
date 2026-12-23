@@ -77,7 +77,7 @@ entsoe_api:
       run_post_scripts: false
     energy_arena:
       enable: false
-      schedule: 40 9,10 * * *
+      schedule: 20,40 9,10 * * *
       lookback_days: 14
       lookahead_days: 2
       run_post_scripts: true
