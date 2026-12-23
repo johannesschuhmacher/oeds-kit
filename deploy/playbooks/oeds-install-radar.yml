@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: Frederik Eickenbusch
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+# Applies the Energy Radar SQL (packages/radar/sql/*.sql) in file name order.
+# The number prefix of each file sets the order. Every file must be safe to rerun.
+- name: Install or update Energy Radar SQL views
+  hosts: oeds
+  become: true
+  gather_facts: false
+  tasks:
+    # The views read a crawler table that only exists after the first GIE run.
+    # On a fresh host skip the radar SQL; the next deploy applies it.
+    - name: Check whether the GIE source table exists
+      ansible.builtin.command:
+        argv: [docker, exec, open-data, psql, -U, opendata, -d, opendata, -tAc,
+               "SELECT to_regclass('gie_agsi_alsi.daily_inventory') IS NOT NULL"]
+      register: oeds_radar_source
+      changed_when: false
+
+    - name: Warn and skip the radar SQL when the GIE table is missing
+      when: oeds_radar_source.stdout | trim != 't'
+      block:
+        - name: Warn that the radar SQL is skipped
+          ansible.builtin.debug:
+            msg: >-
+              WARNING: gie_agsi_alsi.daily_inventory does not exist yet, so the
+              radar SQL was skipped. Deploy again after the first GIE crawl.
+        - name: Skip the remaining radar tasks
+          ansible.builtin.meta: end_host
+
+    - name: Find the radar SQL files
+      ansible.builtin.find:
+        paths: "{{ oeds_repo_dir }}/packages/radar/sql"
+        patterns: "*.sql"
+      register: oeds_radar_sql
+
+    # One psql session, so ON_ERROR_STOP skips all files after a failing one
+    # (a task loop would still run them). \echo names each file in the output.
+    - name: Apply the radar SQL files in name order, stopping at the first error
+      ansible.builtin.shell: >-
+        set -o pipefail;
+        for f in {{ oeds_radar_sql.files | map(attribute='path') | sort | map('quote') | join(' ') }};
+        do printf '\\echo %s\n' "$f"; cat "$f"; echo; done
+        | docker exec -i open-data psql -U opendata -d opendata -v ON_ERROR_STOP=1
+      args:
+        executable: /bin/bash
