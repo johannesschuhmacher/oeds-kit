@@ -4,7 +4,7 @@
 
 -- Gas storage projection (#78): analogue-year band, level-adjusted variant, persistence benchmark.
 -- Written by `radar-storage-projection` (packages/radar/src/energy_radar/storage_projection.py).
--- Actuals: GIE AGSI in radar_gie (gas_in_storage and working_gas_volume in TWh).
+-- Actuals: GIE AGSI  (gas_in_storage and working_gas_volume in TWh).
 
 CREATE SCHEMA IF NOT EXISTS radar;
 
@@ -74,7 +74,7 @@ CROSS JOIN LATERAL (VALUES
     (CASE WHEN to_char(p.gas_day, 'MM-DD') = '02-01' THEN '1 Feb' END),
     (CASE WHEN to_char(p.gas_day, 'MM-DD') = '03-31' THEN '31 Mar' END)
 ) AS t(target)
-JOIN radar_gie.daily_inventory a
+JOIN gie_agsi_alsi.daily_inventory a
   ON a.platform = 'agsi' AND a.scope = p.area AND a.gas_day_start = p.gas_day
 WHERE t.target IS NOT NULL;
 
