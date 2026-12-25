@@ -1,0 +1,963 @@
+{
+  "uid": "radar3-power",
+  "title": "Radar 3 – Strom",
+  "description": "Stromsystem-Resilienz je Land aus ENTSO-E-Daten (gemeldete Erzeugung, Last, Day-Ahead-Preise, Grenzflüsse) für DE, NL, IT, FR, ES und AT ab 2015. Quelle auf dem OEDS: entsoe_files über radar.ind_power_daily (packages/radar/sql). Tageswerte in UTC. Die Ampel ist eine Stressdiagnose, kein Nachweis eines Versorgungsausfalls.",
+  "tags": [
+    "radar3"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "now-2y",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "country",
+        "label": "Länder",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "P6EAA63344BCC9F38"
+        },
+        "query": "select distinct country from radar.ind_power_daily order by 1",
+        "definition": "select distinct country from radar.ind_power_daily order by 1",
+        "multi": true,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "current": {
+          "selected": true,
+          "text": [
+            "DE",
+            "FR",
+            "IT",
+            "NL",
+            "ES",
+            "AT"
+          ],
+          "value": [
+            "DE",
+            "FR",
+            "IT",
+            "NL",
+            "ES",
+            "AT"
+          ]
+        }
+      },
+      {
+        "name": "mix",
+        "label": "Land für Erzeugungsmix",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "P6EAA63344BCC9F38"
+        },
+        "query": "select distinct country from radar.ind_power_daily order by 1",
+        "definition": "select distinct country from radar.ind_power_daily order by 1",
+        "multi": false,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "current": {
+          "selected": true,
+          "text": "DE",
+          "value": "DE"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Strom-Ampel (power_stress, letzter vollständiger Tag)",
+      "description": "power_stress = Maximum aus Residuallast-Perzentil (gleiche Jahreszeit ±15 Tage, bis 5 Vorjahre) und Day-Ahead-Preis-Perzentil (3 Vorjahre), 0..1; gelb ab 0,80, rot ab 0,95 (radar.cfg_thresholds_power). Ein angespannter Kanal reicht für Gelb/Rot.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 16,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select country, power_stress\nfrom (\n  select distinct on (country) country, power_stress\n  from radar.ind_power_daily\n  where country in ($country) and complete and power_stress is not null\n  order by country, day desc\n) t\norder by country"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "min": 0,
+          "max": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^power_stress$/",
+          "values": true
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Letzter vollständiger Tag",
+      "description": "Jüngster Tag, an dem Last und Kern-Erzeugungsarten (Gas, Solar, Wind an Land, Kernkraft) mindestens 23 Stunden Daten haben; der jüngste Tag ist meist unvollständig und wird nicht bewertet.",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select max(day)::timestamp as time, country as metric,\n       extract(epoch from max(day)::timestamp) * 1000 as value\nfrom radar.ind_power_daily\nwhere country in ($country) and complete\ngroup by country\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "time:DD.MM.YYYY",
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Kennzahlen letzter vollständiger Tag",
+      "description": "Alle Strom-Indikatoren je Land am jüngsten vollständigen Tag aus radar.ind_power_daily; Gasanteil bezieht sich auf die gemeldete Erzeugung (ENTSO-E), nicht auf die tatsächliche Gesamterzeugung.",
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select distinct on (country)\n  country as \"Land\",\n  power_ampel as \"Ampel\", power_stress as \"Stress\",\n  residual_load_percentile as \"Residuallast-Perz.\",\n  price_mean as \"Preis Ø\", price_percentile as \"Preis-Perz.\",\n  gas_share_30d as \"Gasanteil 30 T\",\n  import_dependence as \"Nettoimport/Last\",\n  nuclear_vs_norm as \"Kernkraft/Norm\",\n  dunkelflaute as \"Dunkelflaute\"\nfrom radar.ind_power_daily\nwhere country in ($country) and complete\norder by country, day desc"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Residuallast-Perz."
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Preis-Perz."
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gasanteil 30 T"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Nettoimport/Last"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kernkraft/Norm"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Preis Ø"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "suffix: €/MWh"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Stress"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 2
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 0.8
+                    },
+                    {
+                      "color": "red",
+                      "value": 0.95
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ampel"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "gruen": {
+                        "text": "grün",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "gelb": {
+                        "text": "gelb",
+                        "color": "orange",
+                        "index": 1
+                      },
+                      "rot": {
+                        "text": "rot",
+                        "color": "red",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Strom-Stress (7-Tage-Mittel)",
+      "description": "7-Tage-Mittel von power_stress (Max. aus Residuallast- und Preis-Perzentil); Linien bei 0,80 (gelb) und 0,95 (rot).",
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, country as metric,\n       avg(power_stress) over (partition by country order by day range between interval '6 days' preceding and current row) as value\nfrom radar.ind_power_daily\nwhere complete and country in ($country)\n  and day between $__timeFrom()::date - 7 and $__timeTo()::date\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line+area"
+            }
+          },
+          "min": 0,
+          "max": 1,
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.8
+              },
+              {
+                "color": "red",
+                "value": 0.95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Residuallast relativ zur Saisonnorm (7-Tage-Mittel)",
+      "description": "Residuallast = Last − Wind − Solar (gemeldete Erzeugung); geteilt durch den Median derselben Jahreszeit (±15 Tage) der bis zu 5 Vorjahre, 100 % = normal. Über 100 % muss mehr steuerbar (Gas, Kohle, Kernkraft, Wasser, Import) gedeckt werden.",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, country as metric,\n       avg(residual_load_mwh / residual_load_norm_mwh) over (partition by country order by day range between interval '6 days' preceding and current row) as value\nfrom radar.ind_power_daily\nwhere complete and country in ($country)\n  and day between $__timeFrom()::date - 7 and $__timeTo()::date\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Gasanteil an gemeldeter Erzeugung (30 Tage)",
+      "description": "Gasverstromung / gesamte gemeldete Erzeugung, als Verhältnis der 30-Tage-Summen über vollständige Tage. Achtung: ENTSO-E-Abdeckung < 100 % und je Land/Jahr verschieden (DE bis 2018 Gas untererfasst).",
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, country as metric, gas_share_30d as value\nfrom radar.ind_power_daily\nwhere $__timeFilter(day) and complete and country in ($country)\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Day-Ahead-Preis (Tagesmittel)",
+      "description": "Mittel der Stundenpreise je Tag; DE/AT bis 30.09.2018 gemeinsame Zone DE-AT-LU, Italien = Zone IT-North. Spanien 2022–2023 mit iberischem Gaspreisdeckel.",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, country as metric, price_mean as value\nfrom radar.ind_power_daily\nwhere $__timeFilter(day) and complete and country in ($country)\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: €/MWh",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Nettoimport-Abhängigkeit (7-Tage-Mittel)",
+      "description": "(Import − Export) / Last aus physikalischen Grenzflüssen; positiv = Nettoimporteur, negativ = Nettoexporteur.",
+      "gridPos": {
+        "x": 12,
+        "y": 30,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, country as metric,\n       avg(import_dependence) over (partition by country order by day range between interval '6 days' preceding and current row) as value\nfrom radar.ind_power_daily\nwhere complete and country in ($country)\n  and day between $__timeFrom()::date - 7 and $__timeTo()::date\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Kernkraft relativ zur Saisonnorm (7-Tage-Mittel)",
+      "description": "Gemeldete Kernkraft-Erzeugung / Median derselben Jahreszeit (±15 Tage) der bis zu 5 Vorjahre, 100 % = normal; leer für Länder ohne (aktive) Kernkraft (IT, AT, DE ab 04/2024).",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, country as metric,\n       avg(nuclear_vs_norm) over (partition by country order by day range between interval '6 days' preceding and current row) as value\nfrom radar.ind_power_daily\nwhere complete and country in ($country)\n  and day between $__timeFrom()::date - 7 and $__timeTo()::date\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Erzeugungsmix $mix (gemeldete Erzeugung)",
+      "description": "Tägliche gemeldete Erzeugung je Energieträger (ENTSO-E, GWh/Tag), gestapelt; Pumpspeicher nur Erzeugung ohne Pumpstrom, Summe kann von der Last abweichen.",
+      "gridPos": {
+        "x": 12,
+        "y": 38,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select g.day::timestamp as time,\n  case\n    when g.production_type = 'Nuclear' then 'Kernkraft'\n    when g.production_type = 'Fossil Gas' then 'Erdgas'\n    when g.production_type in ('Fossil Brown coal/Lignite', 'Fossil Hard coal', 'Fossil Coal-derived gas', 'Fossil Oil shale', 'Fossil Peat') then 'Kohle'\n    when g.production_type = 'Fossil Oil' then 'Öl'\n    when g.production_type like 'Hydro%' then 'Wasser'\n    when g.production_type like 'Wind%' then 'Wind'\n    when g.production_type = 'Solar' then 'Solar'\n    when g.production_type = 'Biomass' then 'Biomasse'\n    else 'Sonstige'\n  end as metric,\n  sum(g.mwh) / 1000 as value\nfrom radar.stg_power_generation_daily g\njoin radar.ind_power_daily i on i.country = g.country and i.day = g.day and i.complete\nwhere g.country = '$mix' and $__timeFilter(g.day)\ngroup by 1, 2\norder by 1, 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "GWh",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 0,
+            "fillOpacity": 80,
+            "spanNulls": false,
+            "showPoints": "never",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kernkraft"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B877D9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Erdgas"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Kohle"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5A5A5A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Öl"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8F3B00"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Wasser"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Wind"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Solar"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FADE2A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Biomasse"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#37872D"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sonstige"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#C4C4C4"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    }
+  ]
+}
