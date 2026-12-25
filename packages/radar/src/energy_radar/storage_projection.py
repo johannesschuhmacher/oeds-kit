@@ -9,7 +9,7 @@ Mass balance: projected stock = stock at the data cutoff t0 + the daily net flow
 One path per analogue year; min / median / max across paths form the band.
 Persistence (last 7 days' mean net flow) is the benchmark.
 
-Input data: radar_gie.daily_inventory (GIE AGSI). gas_in_storage and
+Input data: gie_agsi_alsi.daily_inventory (GIE AGSI). gas_in_storage and
 working_gas_volume are in TWh, injection and withdrawal in GWh/d.
 """
 
@@ -37,7 +37,7 @@ SELECT gas_day_start AS gas_day,
        gas_in_storage AS stock,
        working_gas_volume AS wgv,
        (injection - withdrawal) / 1000.0 AS net
-FROM radar_gie.daily_inventory
+FROM gie_agsi_alsi.daily_inventory
 WHERE platform = 'agsi' AND scope = :area
 ORDER BY gas_day_start
 """)
