@@ -11,6 +11,10 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- `energyforecast` tries once more after 5 minutes when the host stays
+  unreachable during the session retries (about 35 s). On 2026-12-26 such an
+  outage lost the 04:00 forecast, which cannot be loaded later.
+
 - The job `entsoe_api.energy_arena` also runs at 09:20 and 10:20 UTC. The
   forecast is submitted at about 11:25 Europe/Berlin, and the run at 11:40
   is a second chance. Existing installations keep their schedule; set
