@@ -1,0 +1,1170 @@
+{
+  "uid": "radar-finanzen",
+  "title": "Radar – Finanzielle Indikatoren Strom & Gas",
+  "description": "Versorgungslage aus Marktsicht: Anspannung bei Strom- und Gaspreisen, Reichweite (Einzelphänomen oder überregional) und Hinweise aus den deutschen Gasflüssen. Views: packages/radar/sql/financial_indicators.sql. Schwellen sind Annahmen.",
+  "tags": [
+    "radar"
+  ],
+  "timezone": "browser",
+  "editable": false,
+  "graphTooltip": 1,
+  "schemaVersion": 41,
+  "version": 1,
+  "refresh": "",
+  "time": {
+    "from": "now-1y",
+    "to": "now+1d"
+  },
+  "links": [],
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "gebiet",
+        "label": "Marktgebiete",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "P6EAA63344BCC9F38"
+        },
+        "query": "select area from (select distinct area from radar.stg_power_price_daily) a order by 1",
+        "definition": "select area from (select distinct area from radar.stg_power_price_daily) a order by 1",
+        "multi": true,
+        "includeAll": false,
+        "refresh": 1,
+        "sort": 0,
+        "current": {
+          "selected": true,
+          "text": [
+            "DE-LU",
+            "FR",
+            "AT",
+            "ES"
+          ],
+          "value": [
+            "DE-LU",
+            "FR",
+            "AT",
+            "ES"
+          ]
+        }
+      }
+    ]
+  },
+  "id": null,
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "1. Ist der Markt angespannt?",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Gas: Lage",
+      "description": "Angespannt: Preis mindestens 30 % höher als vor 4 Wochen oder höher als an 90 % der Tage der letzten 2 Jahre. Erhöht: höher als an 80 % der Tage. Sonst unauffällig.",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 5,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select situation from radar.ind_fin_status where sector = 'gas'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "angespannt": {
+                  "text": "angespannt",
+                  "color": "red",
+                  "index": 0
+                },
+                "erhöht": {
+                  "text": "erhöht",
+                  "color": "#E0B400",
+                  "index": 1
+                },
+                "unauffällig": {
+                  "text": "unauffällig",
+                  "color": "green",
+                  "index": 2
+                },
+                "keine Daten": {
+                  "text": "keine Daten",
+                  "color": "#8E8E8E",
+                  "index": 3
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^situation$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Gaspreis (THE, 7-Tage-Mittel)",
+      "description": "Tagesdurchschnittspreis am deutschen Handelspunkt, Näherung für TTF. Preisniveau: Anteil der Tage der letzten 2 Jahre, an denen Gas billiger war.",
+      "gridPos": {
+        "x": 5,
+        "y": 1,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select price_7d as \"EUR/MWh\", change_4w_pct as \"ggü. vor 4 Wochen\", level_pct as \"Preisniveau\" from radar.ind_fin_status where sector = 'gas'"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "decimals": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ggü. vor 4 Wochen"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "#2a78d6",
+                      "value": null
+                    },
+                    {
+                      "color": "#8E8E8E",
+                      "value": -23
+                    },
+                    {
+                      "color": "#E0B400",
+                      "value": 30
+                    },
+                    {
+                      "color": "red",
+                      "value": 50
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Preisniveau"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "#E0B400",
+                      "value": 80
+                    },
+                    {
+                      "color": "red",
+                      "value": 90
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Strom: Reichweite",
+      "description": "Wie viele der 12 Marktgebiete sind angespannt (gleiche Regel wie beim Gas)? Keins = unauffällig, 1 = Einzelphänomen, ab 2 = regional, ab 60 % = überregional.",
+      "gridPos": {
+        "x": 13,
+        "y": 1,
+        "w": 5,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select scope from radar.ind_fin_scope"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "unauffällig": {
+                  "text": "unauffällig",
+                  "color": "green",
+                  "index": 0
+                },
+                "Einzelphänomen": {
+                  "text": "Einzelphänomen",
+                  "color": "#E0B400",
+                  "index": 1
+                },
+                "regional": {
+                  "text": "regional",
+                  "color": "#E0B400",
+                  "index": 2
+                },
+                "überregional": {
+                  "text": "überregional",
+                  "color": "red",
+                  "index": 3
+                },
+                "keine Daten": {
+                  "text": "keine Daten",
+                  "color": "#8E8E8E",
+                  "index": 4
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^scope$/",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Stromgebiete",
+      "description": "Zahl der angespannten Marktgebiete und wie viele ausgewertet wurden.",
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 3,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select n_tense as \"angespannt\", n_areas as \"ausgewertet\" from radar.ind_fin_scope"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Stand",
+      "description": "Strom: letzter vollständiger Liefertag (Day-ahead, daher bis morgen). Reihen ohne Daten seit mehr als 3 Tagen werden nicht bewertet.",
+      "gridPos": {
+        "x": 21,
+        "y": 1,
+        "w": 3,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select to_char(min(day) filter (where sector = 'power'), 'DD.MM.') as \"Strom\", to_char(max(day) filter (where sector = 'gas'), 'DD.MM.') as \"Gas\" from radar.ind_fin_status"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/.*/",
+          "values": false
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Gaspreis und Schwelle für ein hohes Niveau",
+      "description": "Gaspreis (THE), über 7 Tage geglättet. Gestrichelt: An 90 % der Tage der letzten 2 Jahre war Gas billiger als dieser Wert (heutiger Stand, über den ganzen Zeitraum gezeichnet).",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select d.day::timestamp as time, d.price_7d as \"Gaspreis\", s.level_high_price as \"Schwelle hohes Niveau\"\nfrom radar.ind_fin_daily d join radar.ind_fin_status s using (area)\nwhere d.sector = 'gas' and $__timeFilter(d.day::timestamp) order by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#2a78d6"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisLabel": "EUR/MWh"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Schwelle hohes Niveau"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    8
+                  ]
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "type": "row",
+      "title": "2. Ein Land oder überregional?",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 15,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 9,
+      "type": "barchart",
+      "title": "Strompreis: Änderung gegenüber vor 4 Wochen",
+      "description": "7-Tage-Mittel gegen dieselben 7 Tage vier Wochen zuvor. Blau = deutlich gefallen, grau = normal, gelb ab +30 %, rot ab +50 %.",
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 10,
+        "h": 14
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select area, change_4w_pct as \"Änderung\" from radar.ind_fin_status where sector = 'power' and status <> 'keine Daten' order by change_4w_pct desc"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#2a78d6",
+                "value": null
+              },
+              {
+                "color": "#8E8E8E",
+                "value": -23
+              },
+              {
+                "color": "#E0B400",
+                "value": 30
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "custom": {
+            "fillOpacity": 85,
+            "lineWidth": 0,
+            "gradientMode": "none",
+            "axisSoftMin": -60,
+            "axisSoftMax": 60,
+            "axisCenteredZero": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "xField": "area",
+        "showValue": "always",
+        "barWidth": 0.7,
+        "groupWidth": 0.7,
+        "barRadius": 0.1,
+        "stacking": "none",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": false
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "Marktgebiete im Vergleich",
+      "description": "Preisniveau: Anteil der Tage der letzten 2 Jahre, an denen Strom billiger war. Abstand: Unterschied in EUR/MWh zum mittleren Preis (Median) der anderen 11 Gebiete. Ein großer Abstand bei nur einem Gebiet spricht für ein Problem dieses Landes.",
+      "gridPos": {
+        "x": 10,
+        "y": 16,
+        "w": 14,
+        "h": 14
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select area as \"Gebiet\", price_7d as \"EUR/MWh\", change_4w_pct as \"4 Wochen\", level_pct as \"Preisniveau\", vs_median_eur as \"Abstand\", situation as \"Lage\"\nfrom radar.ind_fin_status\nwhere sector = 'power'\norder by vs_median_eur desc nulls last"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 1,
+          "custom": {
+            "align": "auto",
+            "minWidth": 80
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "4 Wochen"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Preisniveau"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Lage"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "angespannt": {
+                        "text": "angespannt",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "erhöht": {
+                        "text": "erhöht",
+                        "color": "#E0B400",
+                        "index": 1
+                      },
+                      "unauffällig": {
+                        "text": "unauffällig",
+                        "color": "green",
+                        "index": 2
+                      },
+                      "keine Daten": {
+                        "text": "keine Daten",
+                        "color": "#8E8E8E",
+                        "index": 3
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Strompreis je Marktgebiet",
+      "description": "Day-ahead, Tagesmittel über 7 Tage geglättet. Auswahl oben unter „Marktgebiete“.",
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 9
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, area as metric, price_7d as value from radar.ind_fin_daily where sector = 'power' and area in ($gebiet) and $__timeFilter(day::timestamp) order by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisLabel": "EUR/MWh"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "DE-LU"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "FR"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "AT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c98500"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "ES"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d55181"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "3. Gas: Was könnte dahinterstecken?",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "table",
+      "title": "Hinweise aus den Gasflüssen (Deutschland, GWh pro Tag)",
+      "description": "7-Tage-Mittel. Zuflüsse werden mit dem Stand vor 4 Wochen verglichen, Verbrauch und Speicher wegen der Jahreszeit mit denselben Tagen der 3 Vorjahre. Mehrere Hinweise können zugleich zutreffen, keiner beweist eine Ursache.",
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select item as \"Größe\", value_7d as \"aktuell\", reference as \"Vergleich\", difference as \"Differenz\", reference_label as \"verglichen mit\", hint as \"Hinweis\"\nfrom radar.ind_fin_gas_hints\norder by sort"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "custom": {
+            "align": "auto",
+            "minWidth": 80
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Hinweis"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "unauffällig": {
+                        "color": "green",
+                        "index": 0
+                      },
+                      "keine Daten": {
+                        "color": "#8E8E8E",
+                        "index": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "regex",
+                    "options": {
+                      "pattern": "^(weniger|mehr).*",
+                      "result": {
+                        "color": "#E0B400",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Größe"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 320
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Gasflüsse in Deutschland",
+      "description": "7-Tage-Mittel in GWh pro Tag. Pipeline-Zufluss: Norwegen, Niederlande, Belgien, Frankreich, früher Nord Stream. Speicher: über 0 = Entnahme, unter 0 = Einspeicherung.",
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select day::timestamp as time, pipeline_7d as \"Pipeline-Zufluss\", lng_7d as \"LNG\", consumption_7d as \"Verbrauch\", storage_7d as \"Speicher\"\nfrom radar.ind_fin_gas_flows\nwhere $__timeFilter(day::timestamp) order by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic-by-name"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisLabel": "GWh pro Tag"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Pipeline-Zufluss"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#3987e5"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "LNG"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#199e70"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Verbrauch"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d55181"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Speicher"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c98500"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Hinweise",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
+      "type": "text",
+      "title": "",
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 24,
+        "h": 8
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Was das Dashboard zeigt:** wie angespannt der Markt gerade ist. Es ist keine Prognose und kein Nachweis eines Engpasses.\n\n- **Schwellen sind Annahmen** (`radar.cfg_fin`). Sie wurden mit den THE-Daten ab Oktober 2021 auf Plausibilität geprüft, aber in Kenntnis der Preisgeschichte gewählt. Das ist kein unabhängiger Test.\n- **Preis und Ursache sind getrennt:** Der Preis zeigt die Anspannung, die Gasflüsse geben nur Hinweise. Angst vor Knappheit treibt den Preis, ohne dass sich Mengen ändern. Dann bleiben alle Hinweise unauffällig.\n- **Preisniveau:** Nach zwei teuren Jahren gilt auch ein hoher Preis als normal. Strom ist im Winter meist teurer als im Sommer.\n- **Jahreszeit, Wetter und Feiertage** sind nicht herausgerechnet. Um Weihnachten fallen Preise und Verbrauch auch ohne echte Entspannung.\n- **Gas:** THE ist ein deutscher Spotpreis und nur eine Näherung für TTF. Terminpreise fehlen, daher gibt es noch keinen Blick auf die nächsten 1 bis 3 Monate.\n- **Gasflüsse:** nur Deutschland. Die Größen ergeben zusammen nicht genau null, weil Weiterleitungen und kleinere Posten fehlen.\n\n**Quellen:** ENTSO-E Transparency (Day-ahead-Preise 12.1.D), Trading Hub Europe (`PricesEnergyImbalance`, `MarketAreaMonitor`). Rechenweg: `packages/radar/sql/financial_indicators.sql`."
+      }
+    }
+  ]
+}
