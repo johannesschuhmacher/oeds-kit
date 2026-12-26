@@ -28,7 +28,13 @@ def test_csv_history_uses_runtime_data_directory(monkeypatch, tmp_path):
     assert saved.price.tolist() == [42.5, 42.5]
 
 
-def test_download_retries_a_failed_connection(monkeypatch):
+# 1 failure: the session retries. 5 failures: all session attempts are used up,
+# only the later second request succeeds (outage of 2026-12-26).
+@pytest.mark.parametrize('failed_connections', [1, 5])
+def test_download_retries_a_failed_connection(monkeypatch, failed_connections):
+    import crawler.energyforecast as energyforecast
+    from crawler.common.crawler_utils import build_session
+
     start = (pd.Timestamp.now(tz='UTC') + pd.Timedelta(hours=1)).floor('15min')
     body = json.dumps([{'start': start.isoformat(), 'price': 0.1, 'price_origin': 'forecast'}]).encode()
 
@@ -50,12 +56,14 @@ def test_download_retries_a_failed_connection(monkeypatch):
     failures = []
 
     def flaky_new_conn(conn):
-        if not failures:
+        if len(failures) < failed_connections:
             failures.append(1)
             raise NewConnectionError(conn, 'Network is unreachable')
         return real_new_conn(conn)
 
     monkeypatch.setattr(HTTPConnection, '_new_conn', flaky_new_conn)
+    monkeypatch.setattr(energyforecast, 'build_session', lambda: build_session(backoff_factor=0))
+    monkeypatch.setattr(EnergyForecastCrawler, 'CONNECTION_RETRY_SECONDS', 0, raising=False)
     monkeypatch.setattr(EnergyForecastCrawler, 'BASE_URL', f'http://127.0.0.1:{server.server_port}')
     monkeypatch.setattr(EnergyForecastCrawler, 'TOKEN', 'test-token')
     crawler = object.__new__(EnergyForecastCrawler)
@@ -66,7 +74,7 @@ def test_download_retries_a_failed_connection(monkeypatch):
     finally:
         server.shutdown()
 
-    assert failures == [1]
+    assert len(failures) == failed_connections
     assert df is not None
     assert df['p_h_00_m_00'].tolist() == [pytest.approx(0.1)]
 
@@ -80,6 +88,7 @@ def test_failed_download_does_not_log_the_token(monkeypatch, caplog, capsys):
 
     monkeypatch.setattr(HTTPConnection, '_new_conn', unreachable)
     monkeypatch.setattr(energyforecast, 'build_session', lambda: build_session(retries=1, backoff_factor=0))
+    monkeypatch.setattr(EnergyForecastCrawler, 'CONNECTION_RETRY_SECONDS', 0)
     monkeypatch.setattr(EnergyForecastCrawler, 'BASE_URL', 'http://127.0.0.1:9')
     monkeypatch.setattr(EnergyForecastCrawler, 'TOKEN', 'secret-token')
     crawler = object.__new__(EnergyForecastCrawler)

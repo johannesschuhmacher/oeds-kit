@@ -5,6 +5,9 @@
 import logging
 import os
 import re
+import time
+
+import requests
 from dotenv import load_dotenv
 from pathlib import Path
 import pandas as pd
@@ -39,6 +42,9 @@ class EnergyForecastCrawler(KitCrawler):
     
     BASE_URL = "https://www.energyforecast.de"
     TOKEN = os.getenv("ENERGY_FORECAST_TOKEN")
+    # On 2026-12-26 the host was unreachable for longer than the session retries
+    # (about 35 s), and a forecast that is not fetched cannot be loaded later.
+    CONNECTION_RETRY_SECONDS = 300
 
     def __init__(self, crawler_name: str, config: dict):
         super().__init__(crawler_name, config)
@@ -95,7 +101,15 @@ class EnergyForecastCrawler(KitCrawler):
             
             # A retrying session: on 2026-11-16 one run failed on a single
             # "Network is unreachable" while every other crawler worked.
-            response = build_session().get(url, params=params, headers=headers, timeout=30)
+            session = build_session()
+            try:
+                response = session.get(url, params=params, headers=headers, timeout=30)
+            except requests.ConnectionError:
+                self.logger.warning(
+                    "%s is unreachable; trying again in %s s.", self.BASE_URL, self.CONNECTION_RETRY_SECONDS
+                )
+                time.sleep(self.CONNECTION_RETRY_SECONDS)
+                response = session.get(url, params=params, headers=headers, timeout=30)
             
             if response.status_code == 200:
                 return self._process_json_to_df(response.json())
