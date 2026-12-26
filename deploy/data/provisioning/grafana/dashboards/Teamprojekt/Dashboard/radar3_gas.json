@@ -311,9 +311,9 @@
     },
     {
       "id": 6,
-      "type": "trend",
-      "title": "Jahresvergleich $vergleich: aktuelles Gasjahr vs. 10 Vorjahre",
-      "description": "Ganzes Gasjahr (1.10.–30.9.): rote Linie = laufendes Gasjahr bis zum letzten Datentag, Band = Min–Max und gestrichelt = Median derselben Kalendertage in den 10 vorherigen Gasjahren (29.2. zählt wie 28.2.).",
+      "type": "timeseries",
+      "title": "Füllstand $vergleich vs. 10 Vorjahre",
+      "description": "Füllstand im gewählten Zeitraum (rot); Band = Min–Max und gestrichelt = Median desselben Kalendertags in den jeweils 10 vorherigen Gasjahren (29.2. zählt wie 28.2.).",
       "gridPos": {
         "x": 0,
         "y": 6,
@@ -334,7 +334,7 @@
           "editorMode": "code",
           "format": "table",
           "rawQuery": true,
-          "rawSql": "select extract(epoch from tag::timestamp) * 1000 as \"Datum\", \"Aktuelles Gasjahr\", \"Min 10 Vorjahre\", \"Max 10 Vorjahre\", \"Median 10 Vorjahre\"\nfrom (\n-- Gasjahr = 1.10. bis 30.9.; Tagesindex gas_doy wie in radar.ind_gas_daily (29.2. = 28.2.).\n-- Aktuelles Gasjahr = jüngstes Gasjahr mit Daten; Band/Median aus den 10 Gasjahren davor.\nwith cur as (\n  select max(gas_year) as gy from radar.ind_gas_daily where country = '$vergleich'\n), yd as (\n  select i.gas_year, i.gas_doy, avg(i.full_pct) as full_pct\n  from radar.ind_gas_daily i, cur\n  where i.country = '$vergleich' and i.gas_year between cur.gy - 10 and cur.gy and i.full_pct is not null\n  group by i.gas_year, i.gas_doy\n), x as (\n  select yd.*, date '2001-10-01' + yd.gas_doy as ref from yd\n)\nselect make_date(case when extract(month from ref) >= 10 then cur.gy else cur.gy + 1 end,\n                 extract(month from ref)::int, extract(day from ref)::int) as tag,\n  max(full_pct) filter (where gas_year = cur.gy) as \"Aktuelles Gasjahr\",\n  min(full_pct) filter (where gas_year < cur.gy) as \"Min 10 Vorjahre\",\n  max(full_pct) filter (where gas_year < cur.gy) as \"Max 10 Vorjahre\",\n  percentile_cont(0.5) within group (order by full_pct) filter (where gas_year < cur.gy) as \"Median 10 Vorjahre\"\nfrom x cross join cur\ngroup by 1\norder by 1\n) q"
+          "rawSql": "select day::timestamp as time,\n  full_pct as \"Füllstand\",\n  hist_min_pct as \"Min 10 Vorjahre\",\n  hist_max_pct as \"Max 10 Vorjahre\",\n  hist_median_pct as \"Median 10 Vorjahre\"\nfrom radar.ind_gas_daily\nwhere $__timeFilter(day) and country = '$vergleich'\norder by 1"
         }
       ],
       "fieldConfig": {
@@ -352,7 +352,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Aktuelles Gasjahr"
+              "options": "Füllstand"
             },
             "properties": [
               {
@@ -445,20 +445,8 @@
           },
           {
             "matcher": {
-              "id": "byName",
-              "options": "Datum"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "time:DD.MM.YY"
-              }
-            ]
-          },
-          {
-            "matcher": {
               "id": "byRegexp",
-              "options": ".*(Gasjahr|Vorjahre)"
+              "options": "Füllstand|.*Vorjahre"
             },
             "properties": [
               {
@@ -474,7 +462,6 @@
         ]
       },
       "options": {
-        "xField": "Datum",
         "legend": {
           "displayMode": "list",
           "placement": "bottom",
@@ -655,7 +642,7 @@
       "id": 23,
       "type": "timeseries",
       "title": "Reichweite: aktuelle Entnahme vs. volle Entnahmekapazität",
-      "description": "Berechnung: „Reichweite bei aktueller Entnahme (7-Tage-Mittel)“ = reach_days aus radar.ind_gas_daily, unverändert (Gasinhalt / 7-Tage-Mittel der Netto-Entnahme, nur bei Netto-Entnahme > 0). „Reichweite bei voller Entnahmekapazität“ = Gasinhalt (GWh) / von AGSI gemeldete Entnahmekapazität (GWh/Tag), NULL bei fehlender Kapazität oder Kapazität ≤ 0; Spalte reach_days_capacity in radar.ind_gas_ext_daily. Beide Linien in der Anzeige bei reach_display_cap_days (radar.cfg_gas_ext, derzeit 365) gedeckelt. Quelle: GIE AGSI (gas_in_storage, withdrawal_capacity). Begründung laut Vorschlag (Annahme, nicht von uns gemessen): Die Kapazitätsvariante ist eine Zustandsgröße wie der Füllstand – wie lange der Speicher bei Höchstentnahme überhaupt liefern könnte, also die kürzestmögliche Reichweite. Laut Vorschlag sinkt die maximale Entnahmeleistung physikalisch mit dem Füllstand; ob AGSI diese Abhängigkeit in der gemeldeten Kapazität abbildet, ist nicht geprüft. Die bestehende Reichweite zählt laut Ausarbeitung (Abschnitt 9.2) zu den Tempo-Indikatoren und läuft gleichzeitig mit dem Ereignis. Einschränkung: Die gemeldete Kapazität steigt bei DE und EU 2011–2015 stark an (z. B. DE von rund 1 900 auf über 5 000 GWh/Tag); ob das reale Kapazität oder Meldeabdeckung ist, ist nicht geprüft. ES meldet über lange Strecken konstante Werte, am 28.12.2018 Kapazität 0 (→ Lücke). Erweiterung nach Vorschlag H. Pliefke (12.12.2026), noch nicht evaluiert (keine Frühwarn-Auswertung, keine AUC). Darstellung: y-Achse logarithmisch, damit beide Linien lesbar bleiben.",
+      "description": "Berechnung: „Reichweite bei aktueller Entnahme (7-Tage-Mittel)“ = reach_days aus radar.ind_gas_daily, unverändert (Gasinhalt / 7-Tage-Mittel der Netto-Entnahme, nur bei Netto-Entnahme > 0). „Reichweite bei voller Entnahmekapazität“ = Gasinhalt (GWh) / von AGSI gemeldete Entnahmekapazität (GWh/Tag), NULL bei fehlender Kapazität oder Kapazität ≤ 0; Spalte reach_days_capacity in radar.ind_gas_ext_daily. Beide Linien in der Anzeige bei reach_display_cap_days (radar.cfg_gas_ext, derzeit 365) gedeckelt; Lücke = keine Netto-Entnahme (Einspeicherung) bzw. keine Kapazität. Quelle: GIE AGSI (gas_in_storage, withdrawal_capacity). Begründung laut Vorschlag (Annahme, nicht von uns gemessen): Die Kapazitätsvariante ist eine Zustandsgröße wie der Füllstand – wie lange der Speicher bei Höchstentnahme überhaupt liefern könnte, also die kürzestmögliche Reichweite. Laut Vorschlag sinkt die maximale Entnahmeleistung physikalisch mit dem Füllstand; ob AGSI diese Abhängigkeit in der gemeldeten Kapazität abbildet, ist nicht geprüft. Die bestehende Reichweite zählt laut Ausarbeitung (Abschnitt 9.2) zu den Tempo-Indikatoren und läuft gleichzeitig mit dem Ereignis. Einschränkung: Die gemeldete Kapazität steigt bei DE und EU 2011–2015 stark an (z. B. DE von rund 1 900 auf über 5 000 GWh/Tag); ob das reale Kapazität oder Meldeabdeckung ist, ist nicht geprüft. ES meldet über lange Strecken konstante Werte, am 28.12.2018 Kapazität 0 (→ Lücke). Erweiterung nach Vorschlag H. Pliefke (12.12.2026), noch nicht evaluiert (keine Frühwarn-Auswertung, keine AUC). Darstellung: y-Achse logarithmisch, damit beide Linien lesbar bleiben.",
       "gridPos": {
         "x": 0,
         "y": 21,
@@ -676,7 +663,7 @@
           "editorMode": "code",
           "format": "time_series",
           "rawQuery": true,
-          "rawSql": "select e.day::timestamp as time,\n  e.country || ' – Reichweite bei aktueller Entnahme (7-Tage-Mittel)' as metric,\n  least(e.reach_days, x.reach_display_cap_days) as value\nfrom radar.ind_gas_ext_daily e cross join radar.cfg_gas_ext x\nwhere $__timeFilter(e.day) and e.country in ($country)\nunion all\nselect e.day::timestamp,\n  e.country || ' – Reichweite bei voller Entnahmekapazität',\n  least(e.reach_days_capacity, x.reach_display_cap_days)\nfrom radar.ind_gas_ext_daily e cross join radar.cfg_gas_ext x\nwhere $__timeFilter(e.day) and e.country in ($country)\norder by 1"
+          "rawSql": "select e.day::timestamp as time,\n  e.country || ' – Reichweite bei aktueller Entnahme (7-Tage-Mittel)' as metric,\n  case when e.reach_days is not null then least(e.reach_days, x.reach_display_cap_days) end as value\nfrom radar.ind_gas_ext_daily e cross join radar.cfg_gas_ext x\nwhere $__timeFilter(e.day) and e.country in ($country)\nunion all\nselect e.day::timestamp,\n  e.country || ' – Reichweite bei voller Entnahmekapazität',\n  case when e.reach_days_capacity is not null then least(e.reach_days_capacity, x.reach_display_cap_days) end\nfrom radar.ind_gas_ext_daily e cross join radar.cfg_gas_ext x\nwhere $__timeFilter(e.day) and e.country in ($country)\norder by 1"
         }
       ],
       "fieldConfig": {
