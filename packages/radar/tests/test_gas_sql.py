@@ -82,7 +82,7 @@ def test_dashboard_uses_only_ported_objects():
 def test_dashboard_time_filter_and_reach_gaps():
     dashboard = json.loads(DASHBOARD.read_text(encoding="utf-8"))
     sql = {panel["id"]: panel["targets"][0]["rawSql"] for panel in dashboard["panels"] if panel.get("targets")}
-    assert "$__timeFilter(day)" in sql[6]  # the median band follows the dashboard time range
+    assert "$__timeFilter(day)" in sql[101]  # the historic median band follows the dashboard time range
     # least() ignores NULL: without the guard, days without reach would be drawn at the cap
     for column in ("e.reach_days", "e.reach_days_capacity"):
         assert f"case when {column} is not null then least({column}, " in sql[23]
