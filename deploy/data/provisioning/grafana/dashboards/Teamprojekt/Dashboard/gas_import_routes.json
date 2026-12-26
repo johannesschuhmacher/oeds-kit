@@ -1,0 +1,244 @@
+{
+  "uid": "radar-gas-import-routes",
+  "title": "Radar – Gas import routes",
+  "tags": [
+    "radar",
+    "gas"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "templating": {
+    "list": [
+      {
+        "name": "country",
+        "label": "Importing country",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "P6EAA63344BCC9F38"
+        },
+        "query": "select distinct country from radar.gas_import_routes(now() - interval '30 days', now()) order by 1",
+        "definition": "select distinct country from radar.gas_import_routes(now() - interval '30 days', now()) order by 1",
+        "refresh": 1,
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "selected": true,
+          "text": "DE",
+          "value": "DE"
+        }
+      },
+      {
+        "name": "top_n",
+        "label": "Top N points",
+        "type": "custom",
+        "query": "5,10,20,50",
+        "multi": false,
+        "includeAll": false,
+        "current": {
+          "selected": true,
+          "text": "10",
+          "value": "10"
+        },
+        "options": [
+          {
+            "selected": false,
+            "text": "5",
+            "value": "5"
+          },
+          {
+            "selected": true,
+            "text": "10",
+            "value": "10"
+          },
+          {
+            "selected": false,
+            "text": "20",
+            "value": "20"
+          },
+          {
+            "selected": false,
+            "text": "50",
+            "value": "50"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "geomap",
+      "title": "Gas import routes into $country (mean over selected time range)",
+      "description": "One marker per route (neighbouring country -> $country), cross-border pipelines only, no LNG. Marker sits at an approximate location in the exporting country, not at the physical entry point. Size = mean physical flow, colour = flow / firm technical capacity (grey = no capacity in ENTSOG data on the VM). Source: ENTSOG via entsog.physical_flow / entsog.firm_technical, see packages/radar/sql/gas_import_routes.sql for rules and limits.",
+      "gridPos": {
+        "h": 14,
+        "w": 24,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT from_country AS \"From\", lat, lon,\n       round(flow_gwh_d::numeric) AS \"Flow (GWh/d)\",\n       round(cap_gwh_d::numeric) AS \"Firm capacity (GWh/d)\",\n       round(utilisation_pct::numeric) AS \"Utilisation (%)\",\n       n_points AS \"Points\", n_points_without_capacity AS \"Points without capacity\"\nFROM radar.gas_import_routes($__timeFrom()::timestamptz, $__timeTo()::timestamptz)\nWHERE country = '$country' AND lat IS NOT NULL\nORDER BY flow_gwh_d DESC NULLS LAST"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Utilisation (%)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "continuous-GrYlRd"
+                }
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              },
+              {
+                "id": "unit",
+                "value": "percent"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "view": {
+          "id": "fit",
+          "allLayers": true,
+          "lat": 50,
+          "lon": 10,
+          "zoom": 4
+        },
+        "controls": {
+          "showZoom": true,
+          "mouseWheelZoom": true,
+          "showAttribution": true
+        },
+        "tooltip": {
+          "mode": "details"
+        },
+        "basemap": {
+          "type": "osm-standard",
+          "name": "OpenStreetMap",
+          "config": {}
+        },
+        "layers": [
+          {
+            "type": "markers",
+            "name": "Routes",
+            "tooltip": true,
+            "location": {
+              "mode": "coords",
+              "latitude": "lat",
+              "longitude": "lon"
+            },
+            "config": {
+              "showLegend": true,
+              "style": {
+                "size": {
+                  "field": "Flow (GWh/d)",
+                  "fixed": 5,
+                  "min": 5,
+                  "max": 25
+                },
+                "color": {
+                  "field": "Utilisation (%)",
+                  "fixed": "#808080"
+                },
+                "opacity": 0.8,
+                "symbol": {
+                  "mode": "fixed",
+                  "fixed": "img/icons/marker/circle.svg"
+                },
+                "text": {
+                  "mode": "field",
+                  "field": "From",
+                  "fixed": ""
+                },
+                "textConfig": {
+                  "fontSize": 12,
+                  "offsetX": 0,
+                  "offsetY": -20,
+                  "textAlign": "center",
+                  "textBaseline": "middle"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": 2,
+      "type": "table",
+      "title": "Top $top_n import points into $country by firm capacity",
+      "description": "One row per point and operator. Note column: 'double-reported, not counted' = flow excluded from route totals by the duplicate rules; 'flow > firm capacity' = possible with interruptible capacity or a data issue; 'no capacity' = no firm technical capacity in the crawled ENTSOG data.",
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "SELECT from_country AS \"From\", pointlabel AS \"Point\", operatorkey AS \"Operator\",\n       round(cap_gwh_d::numeric) AS \"Firm capacity (GWh/d)\",\n       round(flow_gwh_d::numeric) AS \"Flow (GWh/d)\",\n       round((100 * flow_gwh_d / nullif(cap_gwh_d, 0))::numeric) AS \"Utilisation (%)\",\n       hours_with_flow AS \"Hours with data\",\n       CASE WHEN flow_duplicate THEN 'double-reported, not counted'\n            WHEN cap_gwh_d IS NULL THEN 'no capacity'\n            WHEN flow_gwh_d > cap_gwh_d THEN 'flow > firm capacity' END AS \"Note\"\nFROM radar.gas_import_points($__timeFrom()::timestamptz, $__timeTo()::timestamptz)\nWHERE country = '$country'\nORDER BY cap_gwh_d DESC NULLS LAST, flow_gwh_d DESC NULLS LAST\nLIMIT $top_n"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    }
+  ]
+}
