@@ -203,7 +203,7 @@
       "id": 3,
       "type": "table",
       "title": "Kennzahlen letzter vollständiger Tag",
-      "description": "Alle Strom-Indikatoren je Land am jüngsten vollständigen Tag aus radar.ind_power_daily; Gasanteil bezieht sich auf die gemeldete Erzeugung (ENTSO-E), nicht auf die tatsächliche Gesamterzeugung.",
+      "description": "Alle Strom-Indikatoren je Land am jüngsten vollständigen Tag aus radar.ind_power_daily; Gasanteil bezieht sich auf die gemeldete Erzeugung (ENTSO-E), nicht auf die tatsächliche Gesamterzeugung. Kernkraft/Norm ist bei kleinen Flotten (NL: ein Reaktor) irreführend, siehe Hinweis im Kernkraft-Panel.",
       "gridPos": {
         "x": 0,
         "y": 5,
@@ -714,7 +714,7 @@
       "id": 9,
       "type": "timeseries",
       "title": "Kernkraft relativ zur Saisonnorm (7-Tage-Mittel)",
-      "description": "Gemeldete Kernkraft-Erzeugung / Median derselben Jahreszeit (±15 Tage) der bis zu 5 Vorjahre, 100 % = normal; leer für Länder ohne (aktive) Kernkraft (IT, AT, DE ab 04/2024).",
+      "description": "Gemeldete Kernkraft-Erzeugung / Median derselben Jahreszeit (±15 Tage) der bis zu 5 Vorjahre, 100 % = normal; leer für Länder ohne (aktive) Kernkraft (IT, AT, DE ab 04/2024). Achtung bei kleinen Flotten: NL hat nur einen Reaktor (ca. 0,5 GW). Er ist an oder aus, daher springt die Linie bei jeder Abschaltung, auch bei geplanter Wartung, zwischen 100 % und 0 %. Fielen Abschaltungen der Vorjahre in dieselbe Jahreszeit, sinkt die Norm: Dann sind Werte über 100 % möglich, oder die Linie hat eine Lücke (Norm nahe 0). Aussagekräftig ist der Vergleich nur für große Flotten (FR, ES).",
       "gridPos": {
         "x": 0,
         "y": 38,

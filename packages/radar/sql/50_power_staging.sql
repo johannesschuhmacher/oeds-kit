@@ -3,7 +3,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
 -- Power staging of the Energy Radar dashboards ("Radar 3 – Strom").
--- Apply order: 1 of 2 (then power_indicators.sql).
+-- Apply order: 1 of 2 (then 60_power_indicators.sql).
 --
 -- These are the only power objects that read the source schema entsoe_files.
 -- radar.ind_power_daily and the dashboard read radar.stg_power_* only.
@@ -69,7 +69,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS stg_power_load_daily_key
 -- Bidding zone -> country. DE and AT shared the zone DE-AT-LU until 2018-09-30; Italy has
 -- several zones, IT-North is the reference. On the changeover day both zones exist (22 h and
 -- 2 h): one row per country and day, the zone with more hours wins, then the newer zone (prio 1).
-CREATE MATERIALIZED VIEW IF NOT EXISTS radar.stg_power_price_daily AS
+CREATE MATERIALIZED VIEW IF NOT EXISTS radar.stg_power_price_country_daily AS
 WITH zone_map (zone, country, prio) AS (
     VALUES
         ('DE-LU',            'DE', 1),
@@ -112,8 +112,8 @@ FROM d
 JOIN zone_map m ON m.zone = d.zone
 ORDER BY m.country, d.day, d.hours DESC, m.prio;
 
-CREATE UNIQUE INDEX IF NOT EXISTS stg_power_price_daily_key
-    ON radar.stg_power_price_daily (country, day);
+CREATE UNIQUE INDEX IF NOT EXISTS stg_power_price_country_daily_key
+    ON radar.stg_power_price_country_daily (country, day);
 
 -- Physical cross-border flows, sum over all borders of a country. Only country-to-country
 -- rows (CTY on both sides), otherwise bidding zone rows would count twice.
@@ -147,8 +147,8 @@ GROUP BY 1, 2;
 CREATE UNIQUE INDEX IF NOT EXISTS stg_power_flows_daily_key
     ON radar.stg_power_flows_daily (country, day);
 
--- Statistics for the planner: power_indicators.sql is applied right after this file.
+-- Statistics for the planner: 60_power_indicators.sql is applied right after this file.
 ANALYZE radar.stg_power_generation_daily;
 ANALYZE radar.stg_power_load_daily;
-ANALYZE radar.stg_power_price_daily;
+ANALYZE radar.stg_power_price_country_daily;
 ANALYZE radar.stg_power_flows_daily;

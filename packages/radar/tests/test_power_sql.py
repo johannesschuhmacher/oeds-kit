@@ -13,7 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SQL = ROOT / "packages/radar/sql"
-POWER_FILES = ["power_staging.sql", "power_indicators.sql"]
+POWER_FILES = ["50_power_staging.sql", "60_power_indicators.sql"]
 DASHBOARD = (
     ROOT
     / "deploy/data/provisioning/grafana/dashboards/Teamprojekt/Dashboard/radar3_power.json"
@@ -48,7 +48,7 @@ def test_spdx_header():
 def test_only_staging_reads_source_schemas():
     for name in POWER_FILES:
         reads_source = any(schema in sql_text(name) for schema in SOURCE_SCHEMAS)
-        assert reads_source == (name == "power_staging.sql"), name
+        assert reads_source == (name == "50_power_staging.sql"), name
 
 
 def test_idempotent_and_non_destructive():

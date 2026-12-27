@@ -3,7 +3,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
 -- Power indicators per country and day ("Radar 3 – Strom"). Reads radar.stg_power_* only.
--- Apply order: 2 of 2 (after power_staging.sql).
+-- Apply order: 2 of 2 (after 50_power_staging.sql).
 -- Logic copied unchanged from the team's local database (sql/210_ind_power.sql).
 --
 -- One row per country and day (driven by load). `complete` = load and the core generation
@@ -82,7 +82,7 @@ base AS (
     CROSS JOIN cfg
     LEFT JOIN gen g                         ON g.country = l.country AND g.day = l.day
     LEFT JOIN radar.stg_power_flows_daily f ON f.country = l.country AND f.day = l.day
-    LEFT JOIN radar.stg_power_price_daily p ON p.country = l.country AND p.day = l.day
+    LEFT JOIN radar.stg_power_price_country_daily p ON p.country = l.country AND p.day = l.day
 ),
 roll AS (
     SELECT
