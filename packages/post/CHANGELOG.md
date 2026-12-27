@@ -8,6 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- New command `oeds-post refresh radar gas`: refreshes the materialized views of
+  the Energy Radar (`packages/radar`) after a GIE run.
+
 - Day-ahead price forecast: on days with stale EXAA, `--swiss-update` leaves the
   forecast unchanged when the daily mean of the Swiss price is more than
   `swiss_stale_max_gap` = 30 EUR/MWh above the EXAA. Backtest on 158 stale days
