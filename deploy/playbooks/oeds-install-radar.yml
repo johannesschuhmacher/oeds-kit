@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: Frederik Eickenbusch
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+# Applies the Energy Radar SQL (packages/radar/sql/*.sql) in file name order.
+# The number prefix of each file sets the order. Every file must be safe to rerun.
+- name: Install or update Energy Radar SQL views
+  hosts: oeds
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Find the radar SQL files
+      ansible.builtin.find:
+        paths: "{{ oeds_repo_dir }}/packages/radar/sql"
+        patterns: "*.sql"
+      register: oeds_radar_sql
+
+    # Each file runs in its own transaction and every file is tried. A missing table
+    # (SQLSTATE 42P01, also when the whole schema is missing) means that a crawler has
+    # not run yet: warn and go on; the next deploy applies the file. Any other error
+    # fails the deploy after the last file.
+    - name: Apply the radar SQL files in name order
+      ansible.builtin.shell: |
+        failed=0
+        for f in {{ oeds_radar_sql.files | map(attribute='path') | sort | map('quote') | join(' ') }}; do
+          if out=$(docker exec -i open-data psql -U opendata -d opendata -v ON_ERROR_STOP=1 \
+              -v VERBOSITY=verbose --single-transaction -f - < "$f" 2>&1); then
+            echo "OK: $f"
+          elif grep -q 'ERROR:  42P01' <<<"$out"; then
+            echo "WARNING: skipped $f, a table is missing: $(grep 'ERROR:  42P01' <<<"$out")"
+          else
+            echo "FAILED: $f"
+            echo "$out"
+            failed=1
+          fi
+        done
+        exit $failed
+      args:
+        executable: /bin/bash
+      register: oeds_radar_apply
+      failed_when: false  # reported below, after the result list
+
+    - name: Show the result per radar SQL file
+      ansible.builtin.debug:
+        var: oeds_radar_apply.stdout_lines
+
+    - name: Fail when a radar SQL file has an error other than a missing table
+      ansible.builtin.fail:
+        msg: Radar SQL failed, see the FAILED entries above.
+      when: oeds_radar_apply.rc != 0

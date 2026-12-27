@@ -3,7 +3,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
 -- Gas storage staging views of the Energy Radar dashboards ("Radar 3 – Gas").
--- Apply order: 1 of 3 (then gas_indicators.sql, then gas_indicators_ext.sql).
+-- Apply order: 1 of 3 (then 30_gas_indicators.sql, then 40_gas_indicators_ext.sql).
 --
 -- These are the only radar objects that read the source schemas. Everything above
 -- (radar.ind_*, radar.cfg_*, the dashboard SQL) reads radar.stg_* only, so a change of

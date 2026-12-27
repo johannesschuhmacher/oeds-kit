@@ -3,7 +3,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
 -- Gas storage extensions 2.1-2.3 ("Radar 3 – Gas", proposals by H. Pliefke, 12.12.2026).
--- NOT EVALUATED YET. Apply order: 3 of 3 (after gas_indicators.sql).
+-- NOT EVALUATED YET. Apply order: 3 of 3 (after 30_gas_indicators.sql).
 -- Logic copied unchanged from the team's local database (sql/205_ind_gas_ext.sql).
 -- Reads radar.ind_gas_daily, radar.stg_gas_storage_ext_daily and radar.cfg_* only.
 --
@@ -21,7 +21,7 @@ SELECT
     -- alternative reference therefore ends with gas year 2020 (= 2020/21). A setting, not a result.
     2020::int AS ref_alt_last_gas_year,
     7::int    AS percentile_window_days, -- +-days around the same day in the gas year; must match the
-                                         -- fixed 7 in gas_indicators.sql, otherwise the standard
+                                         -- fixed 7 in 30_gas_indicators.sql, otherwise the standard
                                          -- variant below deviates from ind_gas_daily
     30::int   AS status_window_days,     -- data quality: share of E/N in the last N gas days
     365::int  AS reach_display_cap_days; -- display cap of the reach (as in the panel "Reichweite in Tagen")
@@ -53,7 +53,7 @@ LEFT JOIN radar.stg_gas_storage_ext_daily s
 --   ref_variant 'standard': gas years g-ref_window_years .. g-1 (with 10 identical to ind_gas_daily;
 --                           a check that the same computation gives the same values).
 --   ref_variant 'alt':      ref_window_years gas years ending with min(g-1, ref_alt_last_gas_year).
--- Formulas and thresholds exactly as in gas_indicators.sql: one value per gas year and gas_doy
+-- Formulas and thresholds exactly as in 30_gas_indicators.sql: one value per gas year and gas_doy
 -- (28 Feb/29 Feb averaged); median on the same gas_doy; percentile over gas_doy +-percentile_window_days
 -- (cyclic within the same gas year); fewer than min_hist_years reference years -> NULL; traffic
 -- light from radar.cfg_gas_thresholds. No look-ahead: every reference year is < g.

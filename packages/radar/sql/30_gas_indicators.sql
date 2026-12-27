@@ -3,7 +3,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-or-later
 
 -- Gas storage indicators per area and gas day ("Radar 3 – Gas"). Reads radar.stg_gas_storage_daily only.
--- Apply order: 2 of 3 (after gas_storage_staging.sql, before gas_indicators_ext.sql).
+-- Apply order: 2 of 3 (after 20_gas_storage_staging.sql, before 40_gas_indicators_ext.sql).
 -- Logic copied unchanged from the team's local database (sql/200_ind_gas.sql).
 --
 -- Gas year g: 1 Oct g .. 30 Sep g+1.
@@ -37,7 +37,7 @@ SELECT
 -- radar.ind_gas_ext_daily and radar.ind_gas_ref_daily are plain views on top of it and
 -- need no refresh of their own.
 -- To change the definition: DROP MATERIALIZED VIEW radar.ind_gas_daily CASCADE, then apply
--- this file and gas_indicators_ext.sql again (CASCADE also drops those two views).
+-- this file and 40_gas_indicators_ext.sql again (CASCADE also drops those two views).
 CREATE MATERIALIZED VIEW IF NOT EXISTS radar.ind_gas_daily AS
 WITH base AS (
     SELECT
