@@ -10,39 +10,42 @@
   become: true
   gather_facts: false
   tasks:
-    # The views read a crawler table that only exists after the first GIE run.
-    # On a fresh host skip the radar SQL; the next deploy applies it.
-    - name: Check whether the GIE source table exists
-      ansible.builtin.command:
-        argv: [docker, exec, open-data, psql, -U, opendata, -d, opendata, -tAc,
-               "SELECT to_regclass('gie_agsi_alsi.daily_inventory') IS NOT NULL"]
-      register: oeds_radar_source
-      changed_when: false
-
-    - name: Warn and skip the radar SQL when the GIE table is missing
-      when: oeds_radar_source.stdout | trim != 't'
-      block:
-        - name: Warn that the radar SQL is skipped
-          ansible.builtin.debug:
-            msg: >-
-              WARNING: gie_agsi_alsi.daily_inventory does not exist yet, so the
-              radar SQL was skipped. Deploy again after the first GIE crawl.
-        - name: Skip the remaining radar tasks
-          ansible.builtin.meta: end_host
-
     - name: Find the radar SQL files
       ansible.builtin.find:
         paths: "{{ oeds_repo_dir }}/packages/radar/sql"
         patterns: "*.sql"
       register: oeds_radar_sql
 
-    # One psql session, so ON_ERROR_STOP skips all files after a failing one
-    # (a task loop would still run them). \echo names each file in the output.
-    - name: Apply the radar SQL files in name order, stopping at the first error
-      ansible.builtin.shell: >-
-        set -o pipefail;
-        for f in {{ oeds_radar_sql.files | map(attribute='path') | sort | map('quote') | join(' ') }};
-        do printf '\\echo %s\n' "$f"; cat "$f"; echo; done
-        | docker exec -i open-data psql -U opendata -d opendata -v ON_ERROR_STOP=1
+    # Each file runs in its own transaction and every file is tried. A missing table
+    # (SQLSTATE 42P01, also when the whole schema is missing) means that a crawler has
+    # not run yet: warn and go on; the next deploy applies the file. Any other error
+    # fails the deploy after the last file.
+    - name: Apply the radar SQL files in name order
+      ansible.builtin.shell: |
+        failed=0
+        for f in {{ oeds_radar_sql.files | map(attribute='path') | sort | map('quote') | join(' ') }}; do
+          if out=$(docker exec -i open-data psql -U opendata -d opendata -v ON_ERROR_STOP=1 \
+              -v VERBOSITY=verbose --single-transaction -f - < "$f" 2>&1); then
+            echo "OK: $f"
+          elif grep -q 'ERROR:  42P01' <<<"$out"; then
+            echo "WARNING: skipped $f, a table is missing: $(grep 'ERROR:  42P01' <<<"$out")"
+          else
+            echo "FAILED: $f"
+            echo "$out"
+            failed=1
+          fi
+        done
+        exit $failed
       args:
         executable: /bin/bash
+      register: oeds_radar_apply
+      failed_when: false  # reported below, after the result list
+
+    - name: Show the result per radar SQL file
+      ansible.builtin.debug:
+        var: oeds_radar_apply.stdout_lines
+
+    - name: Fail when a radar SQL file has an error other than a missing table
+      ansible.builtin.fail:
+        msg: Radar SQL failed, see the FAILED entries above.
+      when: oeds_radar_apply.rc != 0
