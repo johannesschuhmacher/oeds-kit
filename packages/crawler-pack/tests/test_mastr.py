@@ -81,6 +81,12 @@ def test_full_xml_matches_pandas_read_xml():
     pd.testing.assert_frame_equal(actual, expected)
 
 
+def test_references_to_forbidden_control_characters_are_dropped():
+    """The export of 2026-12-28 had a unit named 'SKU: ...-ZS&#x02;SM2'."""
+    file = _export_xml("Einheit", [{"Name": "ZS&#x02;SM2"}, {"Name": "a&#31;b&#x41;&#9;c"}])
+    assert MastrCrawler.read_xml(file)["Name"].tolist() == ["ZSSM2", "abA\tc"]
+
+
 def test_export_download_resumes_after_a_broken_connection(tmp_path):
     """The connection drops after 3 of 10 bytes; the next request asks for the rest."""
     import logging
