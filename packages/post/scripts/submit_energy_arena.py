@@ -19,8 +19,14 @@ Europe/Berlin on the day before; the latest submission before it counts.
 
 Without the EXAA prices of the target day the forecast falls back to LEAR
 without EXAA inputs, which is about twice as far off (backtest RMSE 32 against
-15). So nothing is submitted unless `entsoe_api.day_ahead_prices` holds EXAA
-prices for the whole target day and the forecast run is newer than them.
+15). So the submission waits for EXAA prices of the whole target day in
+`entsoe_api.day_ahead_prices` and for a forecast run newer than them. If they
+are still missing in the last 45 minutes before the deadline
+(`FALLBACK_BEFORE_DEADLINE`), the forecast without EXAA is submitted. A later
+submission with EXAA replaces it.
+
+The submitted run gets a note in `price_forecast.forecast_runs.message`, which
+the weekly mail (`oeds-post report energy-arena`) reads.
 """
 
 from __future__ import annotations
@@ -45,6 +51,11 @@ DEFAULT_API_BASE = "https://api.energy-arena.org"
 POINT_CHALLENGE_ID = "2"
 QUANTILE_CHALLENGE_ID = "8"
 ARENA_QUANTILES = (0.025, 0.25, 0.5, 0.75, 0.975)
+# Covers the runs at 11:20 and 11:40 Europe/Berlin, not the earlier ones, which
+# are always made before the EXAA result.
+FALLBACK_BEFORE_DEADLINE = pd.Timedelta(minutes=45)
+NOTE_WITH_EXAA = "Energy Arena: submitted"
+NOTE_WITHOUT_EXAA = "Energy Arena: submitted without EXAA"
 
 
 def target_day_bounds(target_date: date) -> tuple[pd.Timestamp, pd.Timestamp]:
@@ -161,6 +172,14 @@ def load_latest_run(conn, market_area: str, target_date: date):
     return run, point, quantiles
 
 
+def note_submission(engine, run_id: str, note: str) -> None:
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE price_forecast.forecast_runs SET message = :note WHERE run_id = :run_id"),
+            {"note": note, "run_id": run_id},
+        )
+
+
 def post_submission(payload: dict, api_key: str, api_base: str) -> dict:
     request = urllib.request.Request(
         f"{api_base.rstrip('/')}/api/v1/submissions",
@@ -198,7 +217,8 @@ def main(argv: list[str] | None = None) -> int:
         target_date = (pd.Timestamp.now(tz=BERLIN_TZ).normalize() + pd.DateOffset(days=1)).date()
 
     deadline = submission_deadline(target_date)
-    if pd.Timestamp.now(tz=BERLIN_TZ) >= deadline and not args.dry_run:
+    now = pd.Timestamp.now(tz=BERLIN_TZ)
+    if now >= deadline and not args.dry_run:
         print(f"Energy Arena: deadline {deadline.isoformat()} for {target_date} has passed; nothing submitted.")
         return 0
 
@@ -213,9 +233,14 @@ def main(argv: list[str] | None = None) -> int:
         run, point, quantiles = load_latest_run(conn, args.market_area, target_date)
 
     if not exaa_complete:
-        print(f"Energy Arena: EXAA prices for {target_date} are not complete yet; nothing submitted.")
-        return 0
-    if run is None or pd.Timestamp(run.created_at) <= exaa_downloaded:
+        if now < deadline - FALLBACK_BEFORE_DEADLINE and not args.dry_run:
+            print(f"Energy Arena: EXAA prices for {target_date} are not complete yet; nothing submitted.")
+            return 0
+        if run is None:
+            print(f"Energy Arena: no EXAA prices and no completed forecast for {target_date}; nothing submitted.", file=sys.stderr)
+            return 1
+        print(f"Energy Arena: EXAA prices for {target_date} are missing; using the forecast without EXAA.")
+    elif run is None or pd.Timestamp(run.created_at) <= exaa_downloaded:
         print(
             f"Energy Arena: no completed forecast for {target_date} made after the EXAA prices "
             f"(downloaded {exaa_downloaded.isoformat()}); nothing submitted.",
@@ -234,6 +259,8 @@ def main(argv: list[str] | None = None) -> int:
             f"Energy Arena: challenge {payload['challenge_id']} submitted, "
             f"{len(payload['values'])} values, submission_id={result.get('submission_id')}"
         )
+    if not args.dry_run:
+        note_submission(engine, run.run_id, NOTE_WITH_EXAA if exaa_complete else NOTE_WITHOUT_EXAA)
     return 0
 
 

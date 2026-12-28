@@ -8,6 +8,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- `oeds-post submit energy-arena` submits the forecast without EXAA when the
+  EXAA prices are still missing in the last 45 minutes before the deadline;
+  before, the day was left out. A later submission with EXAA replaces it. The
+  submitted run is noted in `price_forecast.forecast_runs.message`.
+- New command `oeds-post report energy-arena`: mails the submissions of the last
+  seven target days (submitted, without EXAA, none recorded).
+
 - Day-ahead price forecast: on days with stale EXAA, `--swiss-update` leaves the
   forecast unchanged when the daily mean of the Swiss price is more than
   `swiss_stale_max_gap` = 30 EUR/MWh above the EXAA. Backtest on 158 stale days
