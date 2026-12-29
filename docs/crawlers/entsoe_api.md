@@ -128,7 +128,8 @@ docker exec oeds-scheduler oeds-crawl entsoe_api --job training_bootstrap
   `load_forecasts` keep only the latest revision; a backtest takes the last
   download before its cut-off from this table.
 - `energy_arena` runs the forecast before the Energy Arena deadline and
-  submits it; see [Energy Arena submission](../energy_arena.md).
+  submits it; `energy_arena_report` mails a weekly summary. See
+  [Energy Arena submission](../energy_arena.md).
 - If the API has no data for a dataset, the crawler logs a warning and keeps
   the stored rows.
 - Requests are paused by `request_pause_seconds` (0.5 s).
