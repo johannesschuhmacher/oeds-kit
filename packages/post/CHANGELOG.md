@@ -8,6 +8,13 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- Day-ahead price forecast: without EXAA prices of the target day the hourly
+  level comes from a new model (`no_exaa.py`) with its own wind and solar
+  forecast from ECMWF IFS, and the quantiles from its own past errors. Backtest
+  on 104 days (October 2025 to November 2026): daily RMSE 34.5 -> 23.2 EUR/MWh.
+  If it fails, the forecast is LEAR without EXAA inputs as before. Forecasts
+  with EXAA do not change. Model version 0.13.0.
+
 - `oeds-post submit energy-arena` submits the forecast without EXAA when the
   EXAA prices are still missing in the last 45 minutes before the deadline;
   before, the day was left out. A later submission with EXAA replaces it. The

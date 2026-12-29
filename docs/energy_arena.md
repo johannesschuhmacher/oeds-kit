@@ -29,8 +29,7 @@ The command takes the newest `completed` `day_ahead` run for tomorrow
 (Europe/Berlin). It submits nothing (exit code 0) when the deadline has passed,
 or while `entsoe_api.day_ahead_prices` does not yet hold EXAA prices for the
 whole target day and the deadline is more than 45 minutes away. Without them the
-forecast falls back to LEAR without EXAA inputs (mean daily RMSE 32.4 EUR/MWh
-against 15.2 with EXAA, every third day from August to November 2026). In the
+forecast takes the model without EXAA (see below). In the
 last 45 minutes, so in the runs at 11:20 and 11:40, this forecast is submitted
 if the EXAA prices are still missing; a later run with EXAA replaces it. On 28
 December 2026 the EXAA held its auction, but the DE_LU prices never reached
@@ -134,6 +133,30 @@ November 2026 the daily RMSE of the hourly level went from 9.60 to 9.40
 (p < 0.001, worst day +3.3), on quarter-hours since October 2025 (147 days)
 from 12.78 to 12.63, better in every half-year; the update runs on about 79 %
 of the fresh days.
+
+Without EXAA prices of the target day, a separate model gives the hourly level
+(`no_exaa.py`); LEAR without EXAA inputs only gives the quarter-hour shape. The
+TSO wind and solar forecasts for the target day come in the evening, so the
+model makes its own from the ECMWF IFS run of the day before, 00 UTC
+(`ecmwf_ifs.region_forecast`): mean absolute error for German wind 1.5 GW,
+carrying the day before forward 8.1 GW. Its price is the mean of three gradient
+boosting models and a ridge regression on the residual load of Germany and its
+neighbours, the price at a similar residual load in the last weeks, prices up
+to the day before, gas, CO2, temperature and calendar, minus half of its own
+recent daily error. The quantiles are the quantiles of its own errors of the
+past 56 days, scaled as below. Mean daily RMSE, quarter-hours:
+
+| | LEAR without EXAA | Model without EXAA |
+| --- | --- | --- |
+| every fourth day, October 2025 to November 2026 (104 days) | 34.5 | 23.2 |
+| 19 November to 17 December 2026 (29 days) | 56.4 | 38.1 |
+
+Hourly means of all 724 days in 2025 and 2026: 18.7. The 95 % band held 94 %
+of the hours, with offsets from SDAC - EXAA 86 %. `source_summary_json` names
+the status under `no_exaa_model`. When the model fails, for example because the
+weather run of the day is not loaded, the forecast is LEAR without EXAA inputs
+as before. The `ecmwf_ifs` table has no crawler in this repository; without it
+the model is always left out.
 
 The quantiles are the point forecast shifted by quantiles of the SDAC - EXAA
 differences of the past 56 days, not an error model of the forecast; offsets
