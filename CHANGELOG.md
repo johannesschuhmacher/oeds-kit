@@ -11,6 +11,11 @@ The former module repositories keep their own history in
 
 ## Unreleased
 
+- The Energy Arena forecast is also submitted when the EXAA prices are missing,
+  and the new job `entsoe_api.energy_arena_report` sends a weekly mail about the
+  submissions. Existing installations add the job to their `CRAWLER_CONFIG.yml`;
+  see `docs/energy_arena.md`.
+
 - `energyforecast` tries once more after 5 minutes when the host stays
   unreachable during the session retries (about 35 s). On 2026-12-26 such an
   outage lost the 04:00 forecast, which cannot be loaded later.

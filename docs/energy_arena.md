@@ -9,7 +9,8 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 `oeds-post submit energy-arena` submits the OEDS day-ahead price forecast
 (`oeds-post forecast day-ahead-price`, upstream LEAR) to the
 [Energy Arena](https://energy-arena.org) benchmark. The forecast is still
-written to the schema `price_forecast` as before; the submission only reads it.
+written to the schema `price_forecast` as before; the submission reads it and
+notes in `forecast_runs.message` which run it submitted.
 
 ## What is submitted
 
@@ -25,11 +26,15 @@ deadline is 12:00 Europe/Berlin on the day before; the latest submission before
 it counts.
 
 The command takes the newest `completed` `day_ahead` run for tomorrow
-(Europe/Berlin). It submits nothing (exit code 0) when the deadline has passed
-or when `entsoe_api.day_ahead_prices` does not yet hold EXAA prices for the
-whole target day. Without them the forecast falls back to LEAR without EXAA
-inputs (mean daily RMSE 32.4 EUR/MWh against 15.2 with EXAA, every third day
-from August to November 2026). It fails (exit code 1, alert mail) when the key is missing,
+(Europe/Berlin). It submits nothing (exit code 0) when the deadline has passed,
+or while `entsoe_api.day_ahead_prices` does not yet hold EXAA prices for the
+whole target day and the deadline is more than 45 minutes away. Without them the
+forecast falls back to LEAR without EXAA inputs (mean daily RMSE 32.4 EUR/MWh
+against 15.2 with EXAA, every third day from August to November 2026). In the
+last 45 minutes, so in the runs at 11:20 and 11:40, this forecast is submitted
+if the EXAA prices are still missing; a later run with EXAA replaces it. On 28
+December 2026 the EXAA held its auction, but the DE_LU prices never reached
+ENTSO-E. It fails (exit code 1, no alert mail) when the key is missing,
 when no forecast run is newer than the EXAA prices, or when the API refuses
 the submission.
 
@@ -219,6 +224,27 @@ entsoe_api:
       run_post_scripts: true
       post_run_scripts:
       - oeds-post forecast day-ahead-price --swiss-update --submit
+```
+
+The job `energy_arena_report` sends a mail every Monday at 11:15 UTC. It lists
+the last seven target days, up to the next day: submitted, submitted without
+EXAA, or no submission recorded. `oeds-post report energy-arena` takes the mail
+server, sender and recipients of the alert mails from the `OEDS_EMAIL_*`
+variables in `runtime/crawler/.env`; `--dry-run` prints the mail instead.
+
+```yaml
+entsoe_api:
+  jobs:
+    energy_arena_report:
+      enable: true
+      schedule: 15 11 * * 1
+      target_datasets:
+      - day_ahead_prices
+      lookback_days: 0
+      lookahead_days: 2
+      run_post_scripts: true
+      post_run_scripts:
+      - oeds-post report energy-arena
 ```
 
 Enable the jobs on one server only, otherwise every forecast is submitted twice.
