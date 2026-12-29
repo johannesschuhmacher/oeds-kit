@@ -537,9 +537,13 @@ def forecast_day_upstream(
     config: PriceForecastConfig,
     variant: str = "exaa_only",
     extra_levels: list[pd.Series] | None = None,
+    own_level: pd.Series | None = None,
 ) -> ForecastResult:
     """`extra_levels`: hourly levels of the further base models on the UTC hours of
-    the target day (see PriceForecastConfig.extra_models), complete ones only."""
+    the target day (see PriceForecastConfig.extra_models), complete ones only.
+    `own_level`: hourly level of the model without EXAA for the target day and the
+    weeks before (`no_exaa.no_exaa_level`). It replaces LEAR's level, and its past
+    errors give the quantiles; only without EXAA prices of the target day."""
     modules = load_upstream_modules()
     X, Y, _ = _build_upstream_xy(modules, price, exaa, covariates, target_date, config, variant)
     forecast_day_index = pd.DatetimeIndex([pd.Timestamp(target_date).tz_localize(BERLIN_TZ)])
@@ -595,6 +599,9 @@ def forecast_day_upstream(
         lear_hourly = pd.Series(y_pred).groupby(hour).transform("mean").to_numpy()
         levels = [lear_hourly] + [level.reindex(hour).to_numpy(dtype=float) for level in extra_levels]
         y_pred = y_pred - lear_hourly + np.mean(levels, axis=0)
+    if own_level is not None:
+        hour = index_utc.floor("h")
+        y_pred = y_pred - pd.Series(y_pred).groupby(hour).transform("mean").to_numpy() + own_level.reindex(hour).to_numpy()
     # Mean with the EXAA price of the target day; quarter-hours without EXAA keep LEAR.
     exaa_day = _as_utc_series(exaa, "exaa").reindex(index_utc).to_numpy(dtype=float)
     exaa_missing = np.isnan(exaa_day)
@@ -623,7 +630,13 @@ def forecast_day_upstream(
     actual = pd.Series(y_true, index=index_utc)
     predicted = pd.Series(y_pred, index=index_utc)
     metrics = _metrics(actual, predicted)
-    quantiles = mixed_quantiles(point, price, exaa, covariates, target_date, config)
+    if own_level is None:
+        quantiles = mixed_quantiles(point, price, exaa, covariates, target_date, config)
+    else:
+        # Residual quantiles of SDAC - own forecast instead of SDAC - EXAA.
+        quarter_hours = pd.date_range(own_level.index[0], index_utc[-1], freq=config.frequency)
+        own = pd.Series(own_level.reindex(quarter_hours.floor("h")).to_numpy(), quarter_hours)
+        quantiles = _quantiles_from_residual_proxy(point, price, own, config)
     return ForecastResult(
         point_forecast=point,
         quantile_forecast=quantiles,

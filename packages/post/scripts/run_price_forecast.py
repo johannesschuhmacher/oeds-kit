@@ -36,6 +36,7 @@ if str(REPO_ROOT) not in sys.path:
 from oeds_post_scripts.runtime_env import resolve_database_uri
 from oeds_price_forecast.extra_models import chakra_level, mlp_boa_first_input_day, mlp_boa_level
 from oeds_price_forecast.model import PriceForecastConfig, generate_self_test_series
+from oeds_price_forecast.no_exaa import HOME, INPUT_DAYS, WEATHER_DAYS, WEATHER_REGION, NoExaaInputs, no_exaa_level
 from oeds_price_forecast.upstream import (
     UPSTREAM_MODEL_NAME,
     UPSTREAM_MODEL_VERSION,
@@ -933,6 +934,133 @@ def compute_extra_levels(
     return levels, status
 
 
+def load_no_exaa_inputs(engine, target_date: date, price: pd.Series, covariates: pd.DataFrame) -> NoExaaInputs:
+    """Hourly inputs of the model without EXAA. `price` and `covariates` of the regular
+    forecast (fresh ENTSO-E API and EPEX rows) come first for DE-LU, the File Library
+    fills the longer history and the neighbours."""
+    day_start = pd.Timestamp(target_date).tz_localize(BERLIN_TZ)
+    end = day_start + pd.DateOffset(days=1)
+    zones = (*WEATHER_REGION, "CH")
+    params = {
+        "start": (day_start - pd.DateOffset(days=INPUT_DAYS)).tz_convert("UTC"),
+        "long_start": (day_start - pd.DateOffset(days=WEATHER_DAYS)).tz_convert("UTC"),
+        "day_start": day_start.tz_convert("UTC"),
+        "end": end.tz_convert("UTC"),
+        "zones": list(zones),
+    }
+
+    def read(conn, sql: str, values: str, columns: list[str]) -> pd.DataFrame:
+        frame = pd.read_sql_query(text(sql), conn, params=params)
+        frame["ts"] = pd.to_datetime(frame["ts"], utc=True)
+        return frame.pivot(index="ts", columns=columns, values=values).astype(float).sort_index()
+
+    with engine.connect() as conn:
+        prices = read(
+            conn,
+            """
+            SELECT date_trunc('hour', "DateTime(UTC)") AS ts, "AreaMapCode" AS zone, AVG("Price[Currency/MWh]") AS price
+            FROM entsoe_files."EnergyPrices"
+            WHERE "DateTime(UTC)" >= :start AND "DateTime(UTC)" < :day_start AND "AreaMapCode" = ANY(:zones)
+              AND "ContractType" = 'Day-ahead' AND TRIM(COALESCE("Sequence", '')) IN ('', '1') AND "Currency" = 'EUR'
+            GROUP BY 1, 2
+            """,
+            "price",
+            "zone",
+        )
+        load = read(
+            conn,
+            """
+            SELECT date_trunc('hour', "DateTime(UTC)") AS ts, "AreaMapCode" AS zone, AVG("TotalLoad[MW]") AS load_mw
+            FROM entsoe_files."DayAheadTotalLoadForecast"
+            WHERE "DateTime(UTC)" >= :start AND "DateTime(UTC)" < :end AND "AreaMapCode" = ANY(:zones)
+              AND "AreaTypeCode" LIKE '%BZN%'
+            GROUP BY 1, 2
+            """,
+            "load_mw",
+            "zone",
+        )
+        renewables = read(
+            conn,
+            """
+            SELECT ts, zone, kind, SUM(mw) AS mw FROM (
+                SELECT date_trunc('hour', "DateTime(UTC)") AS ts, "AreaMapCode" AS zone,
+                       CASE WHEN "ProductionType" = 'Solar' THEN 'solar' ELSE 'wind' END AS kind,
+                       AVG("DayAheadGenerationForecast[MW]") AS mw
+                FROM entsoe_files."GenerationForecastsForWindAndSolar"
+                WHERE "DateTime(UTC)" >= :long_start AND "DateTime(UTC)" < :day_start
+                  AND "AreaMapCode" = ANY(:zones) AND "AreaMapCode" <> 'CH' AND "AreaTypeCode" LIKE '%BZN%'
+                GROUP BY 1, 2, 3, "ProductionType"
+            ) hourly
+            GROUP BY 1, 2, 3
+            """,
+            "mw",
+            ["zone", "kind"],
+        )
+        weather = pd.read_sql_query(
+            text(
+                """
+                SELECT run_time, valid_time, region, wind_speed_100m_ms AS wind,
+                       shortwave_radiation_wm2 AS radiation, temperature_2m_c AS temperature
+                FROM ecmwf_ifs.region_forecast
+                WHERE run_time >= :long_start AND run_time < :day_start AND EXTRACT(HOUR FROM run_time AT TIME ZONE 'UTC') = 0
+                """
+            ),
+            conn,
+            params=params,
+        )
+        gas = pd.read_sql_query(
+            text(
+                """
+                SELECT gas_day AS day, AVG(value::float) AS value FROM tradinghub.report_values
+                WHERE report_id = 'PricesEnergyImbalance' AND measure = 'VTPDailyAveragePrice' GROUP BY 1 ORDER BY 1
+                """
+            ),
+            conn,
+        )
+        co2 = pd.read_sql_query(
+            text("SELECT auction_date AS day, AVG(price_eur_per_t) AS value FROM eex_eua_auctions.eua_daily_price GROUP BY 1 ORDER BY 1"),
+            conn,
+        )
+    for column in ("run_time", "valid_time"):
+        weather[column] = pd.to_datetime(weather[column], utc=True)
+    weather = weather.pivot(index=["run_time", "valid_time"], columns="region", values=["wind", "radiation", "temperature"])
+    weather.columns = [f"{name}_{region}" for name, region in weather.columns]
+
+    def hourly(series: pd.Series, until: pd.Timestamp) -> pd.Series:
+        series = series[series.index < until]
+        return series.groupby(series.index.floor("h")).mean()
+
+    fresh = pd.DataFrame({HOME: hourly(price, day_start)})
+    prices = fresh.combine_first(prices)
+    if "load_mw" in covariates.columns:
+        load = pd.DataFrame({HOME: hourly(covariates["load_mw"].dropna(), end)}).combine_first(load)
+    return NoExaaInputs(
+        prices=prices,
+        load=load,
+        renewables=renewables,
+        weather=weather,
+        gas=gas.set_index(pd.to_datetime(gas["day"]))["value"],
+        co2=co2.set_index(pd.to_datetime(co2["day"]))["value"],
+    )
+
+
+def compute_no_exaa_level(
+    engine, market_area: str, target_date: date, price: pd.Series, covariates: pd.DataFrame
+) -> tuple[pd.Series | None, str]:
+    """Hourly level of the model without EXAA and a status for the run's source summary.
+    Any failure (a missing table, no weather run of today) leaves LEAR without EXAA."""
+    if market_area.replace("-", "_") != HOME:
+        return None, "left out: DE_LU only"
+    started = time.monotonic()
+    try:
+        level = no_exaa_level(load_no_exaa_inputs(engine, target_date, price, covariates), target_date)
+        status = f"ok in {time.monotonic() - started:.0f} s"
+    except Exception as exc:  # LEAR without EXAA is the fallback
+        level, status = None, f"left out: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"
+    print(f"Model without EXAA: {status}")
+    return level, status
+
+
 def _backtest_dates(target_date: date, days: int) -> list[date]:
     if days <= 0:
         return []
@@ -979,23 +1107,25 @@ def run_db_forecast(args: argparse.Namespace) -> int:
     run_id = str(uuid.uuid4())
 
     variant = args.upstream_variant
+    own_level, own_status = None, "not needed"
     if variant in {"exaa", "exaa_only"} and not _has_full_day(exaa, target_date):
         # Without the EXAA of the target day the feature row is forward-filled from the
         # day before, so LEAR would read yesterday's EXAA as today's (14 Nov 2026, EXAA
         # published at 13:55 UTC: RMSE 47.9 against 12.0 of the EXAA). Use LEAR
-        # without EXAA inputs instead.
+        # without EXAA inputs instead, with the hourly level of the model without EXAA.
         print("EXAA of the target day is incomplete: forecasting with variant 'base'.")
         variant = "base"
+        own_level, own_status = compute_no_exaa_level(engine, args.market_area, target_date, price, covariates)
     # The further base models were tested with the EXAA of the target day only.
     extra_levels, extra_status = [], {}
     if variant in {"exaa", "exaa_only"} and config.extra_models:
         extra_levels, extra_status = compute_extra_levels(
             engine, args.market_area, target_date, config, price, exaa, covariates
         )
-    source_summary = source_summary | {"extra_models": extra_status}
+    source_summary = source_summary | {"extra_models": extra_status, "no_exaa_model": own_status}
     try:
         result = forecast_day_upstream(
-            price, exaa, covariates, target_date, config, variant=variant, extra_levels=extra_levels
+            price, exaa, covariates, target_date, config, variant=variant, extra_levels=extra_levels, own_level=own_level
         )
     except UpstreamBackendUnavailable as exc:
         write_run(
