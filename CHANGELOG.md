@@ -16,6 +16,9 @@ The former module repositories keep their own history in
   submissions. Existing installations add the job to their `CRAWLER_CONFIG.yml`;
   see `docs/energy_arena.md`.
 
+- `mastr` drops references to control characters that XML forbids. On 2026-12-28
+  a single `&#x02;` in the name of a solar unit stopped the whole run.
+
 - `energyforecast` tries once more after 5 minutes when the host stays
   unreachable during the session retries (about 35 s). On 2026-12-26 such an
   outage lost the 04:00 forecast, which cannot be loaded later.
