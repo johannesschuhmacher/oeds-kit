@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import pickle
 import unittest
 from dataclasses import replace
 from datetime import date
@@ -79,6 +80,31 @@ class NoExaaTest(unittest.TestCase):
         light = inputs.weather.loc[last_run, "radiation_DE"].reindex(day.index).interpolate()
         truth = 20 + 2 * (inputs.load["DE_LU"].reindex(day.index) - speed * 1_500 - light * 40) / 1000
         self.assertLess((day - truth).abs().mean(), 6.0)
+
+    def test_prepared_fit_follows_the_swiss_price(self) -> None:
+        # DE-LU is always 10 EUR/MWh below CH, with a random daily level that no other input shows.
+        target = date(2026, 5, 19)
+        inputs = synthetic_inputs(target)
+        start = pd.Timestamp(target).tz_localize("Europe/Berlin").tz_convert("UTC")
+        hours = pd.date_range(inputs.prices.index[0], start + pd.Timedelta(days=1), freq="h", inclusive="left")
+        day = hours.tz_convert("Europe/Berlin").normalize()
+        level = pd.Series(np.random.default_rng(2).normal(0, 30, day.nunique()), day.unique())
+        level.iloc[-1] = 40.0
+        load = inputs.load["DE_LU"].reindex(hours)
+        price = load / 1000 + level.reindex(day).to_numpy()
+        prices = pd.DataFrame({zone: price[hours < start] for zone in no_exaa.PRICE_ZONES}).assign(CH=price[hours < start] + 10)
+        with patch.multiple(no_exaa, **SHORT):
+            without = no_exaa.no_exaa_level(replace(inputs, prices=prices), target)
+            prepared = no_exaa.prepare_swiss_level(replace(inputs, prices=prices), target)
+        prepared = pickle.loads(pickle.dumps(prepared))
+        swiss = price[hours >= start] + 10
+        with_swiss = no_exaa.swiss_no_exaa_level(prepared, swiss)
+
+        self.assertTrue(with_swiss.index.equals(without.index))
+        error = lambda forecast: (forecast - price).reindex(swiss.index).abs().mean()
+        self.assertLess(error(with_swiss), 0.5 * error(without))
+        with self.assertRaisesRegex(ValueError, "Swiss price of the target day is incomplete"):
+            no_exaa.swiss_no_exaa_level(prepared, swiss.iloc[:12])
 
     def test_own_level_replaces_lear_and_gives_the_quantiles(self) -> None:
         target = date(2026, 5, 19)

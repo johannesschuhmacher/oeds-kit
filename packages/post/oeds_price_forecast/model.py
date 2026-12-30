@@ -21,7 +21,7 @@ import pandas as pd
 
 BERLIN_TZ = ZoneInfo("Europe/Berlin")
 UTC_TZ = ZoneInfo("UTC")
-MODEL_VERSION = "0.13.0"
+MODEL_VERSION = "0.14.0"
 
 
 @dataclass(frozen=True)
@@ -149,6 +149,14 @@ class PriceForecastConfig:
     swiss_train_days: int = 728
     swiss_fresh_max_gap: float = 30.0
     swiss_stale_max_gap: float = 30.0
+    # The model without EXAA, fitted with the Swiss price of the target day
+    # (`no_exaa.swiss_no_exaa_level`), then takes this share of the hourly level on
+    # days with stale EXAA, whatever the gap between CH and EXAA. Backtest on 177
+    # Sundays and Mondays from March 2025 to November 2026: daily RMSE of the hourly
+    # level 15.04 -> 14.45 EUR/MWh; 0.2: 14.53, 0.4: 14.47; only when the gap is small
+    # enough for the Swiss update 14.67. Not on days with fresh EXAA. Without EXAA
+    # prices of the target day that model gives the whole level.
+    no_exaa_stale_weight: float = 0.3
     frequency: str = "15min"
     # 0.025 and 0.975 are needed for the Energy Arena quantile challenge.
     quantiles: tuple[float, ...] = (0.025, 0.1, 0.25, 0.5, 0.75, 0.9, 0.975)

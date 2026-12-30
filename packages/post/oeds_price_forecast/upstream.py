@@ -310,6 +310,17 @@ def mixed_quantiles(
     return quantiles
 
 
+def own_level_quantiles(
+    point: pd.DataFrame, price: pd.Series, own_level: pd.Series, config: PriceForecastConfig
+) -> pd.DataFrame:
+    """Residual quantiles around `point` from SDAC - `own_level` (hourly level of the
+    model without EXAA, with its forecasts of the past weeks) instead of SDAC - EXAA."""
+    last = pd.DatetimeIndex(point["delivery_start_utc"])[-1]
+    quarter_hours = pd.date_range(own_level.index[0], last, freq=config.frequency)
+    own = pd.Series(own_level.reindex(quarter_hours.floor("h")).to_numpy(), quarter_hours)
+    return _quantiles_from_residual_proxy(point, price, own, config)
+
+
 def _shape_model(
     index_utc: pd.DatetimeIndex,
     price: pd.Series,
@@ -633,10 +644,7 @@ def forecast_day_upstream(
     if own_level is None:
         quantiles = mixed_quantiles(point, price, exaa, covariates, target_date, config)
     else:
-        # Residual quantiles of SDAC - own forecast instead of SDAC - EXAA.
-        quarter_hours = pd.date_range(own_level.index[0], index_utc[-1], freq=config.frequency)
-        own = pd.Series(own_level.reindex(quarter_hours.floor("h")).to_numpy(), quarter_hours)
-        quantiles = _quantiles_from_residual_proxy(point, price, own, config)
+        quantiles = own_level_quantiles(point, price, own_level, config)
     return ForecastResult(
         point_forecast=point,
         quantile_forecast=quantiles,
