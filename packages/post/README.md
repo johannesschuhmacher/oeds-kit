@@ -30,6 +30,7 @@ crawlers have written source tables.
 ```powershell
 oeds-post gapfill entsoe-files
 oeds-post refresh entsoe-availability-map
+oeds-post refresh radar gas
 oeds-post forecast day-ahead-price
 oeds-post backfill entsoe-unavailability
 oeds-post submit energy-arena

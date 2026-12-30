@@ -26,6 +26,20 @@ Apply a file by hand:
 ssh oeds 'source /etc/oeds-gruppe.env; psql -v ON_ERROR_STOP=1' < packages/radar/sql/10_lng_import_utilisation.sql
 ```
 
+## Refreshing materialized views
+
+Plain views are always current. Materialized views are refreshed by
+`oeds-post refresh radar <group>`, which the scheduler runs after the source crawler
+(`post_run_scripts` in `CRAWLER_CONFIG.yml`). For a new materialized view:
+
+1. Create a unique index on it (needed for `REFRESH ... CONCURRENTLY`).
+2. Add it to `VIEWS` in `packages/post/scripts/refresh_radar.py`, after the views it reads.
+   `packages/post/tests/test_refresh_radar.py` fails until this is done.
+3. For a new group only: add the command to `post_run_scripts` of the source crawler in
+   `deploy/CRAWLER_CONFIG.yml`, and in the active `runtime/CRAWLER_CONFIG.yml` on the VM, which
+   updates do not overwrite. A list set in a job replaces the list of the crawler, so repeat
+   the commands that should still run.
+
 ## Radar 3 – Gas
 
 Dashboard `deploy/data/provisioning/grafana/dashboards/Teamprojekt/Dashboard/radar3_gas.json`
@@ -40,9 +54,9 @@ ssh oeds 'source /etc/oeds-gruppe.env; psql -v ON_ERROR_STOP=1' < packages/radar
 ssh oeds 'source /etc/oeds-gruppe.env; psql -v ON_ERROR_STOP=1' < packages/radar/sql/40_gas_indicators_ext.sql
 ```
 
-`radar.ind_gas_daily` is a materialized view. It is filled when it is created and is not
-updated automatically. Refresh it after new AGSI data (the views of
-`40_gas_indicators_ext.sql` read it and need no refresh of their own):
+`radar.ind_gas_daily` is a materialized view. The scheduler refreshes it after every
+successful `gie_agsi_alsi` run, see [Refreshing materialized views](#refreshing-materialized-views)
+(the views of `40_gas_indicators_ext.sql` read it and need no refresh of their own). By hand:
 
 ```bash
 ssh oeds 'source /etc/oeds-gruppe.env; psql -v ON_ERROR_STOP=1 -c "REFRESH MATERIALIZED VIEW CONCURRENTLY radar.ind_gas_daily"'
@@ -57,7 +71,7 @@ which also drops `radar.ind_gas_ext_daily` and `radar.ind_gas_ref_daily`), then 
 - Source is the live crawler `gie_agsi_alsi` only. AGSI covers DE, EU, AT, FR, IT and NL from
   2011-01-01, ALSI from 2012-01-01 (history for AT/FR/IT/NL backfilled 2026-12-22). Spain (ES)
   is missing. GIE revises past days, so values can change slightly between fetches.
-- Nothing refreshes `radar.ind_gas_daily` automatically yet; until it is refreshed, the
-  indicator panels stop at the last refresh while "Letzter Datentag" (staging) moves on.
+- If the refresh of `radar.ind_gas_daily` fails, the indicator panels stop at the last
+  refresh while "Letzter Datentag" (staging) moves on.
 - Not in this dashboard yet: daily TTF price (no daily TTF source on the VM), gas imports
   (ENTSOG origin mix and Eurostat monthly data, not ported).

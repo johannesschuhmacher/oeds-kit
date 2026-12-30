@@ -8,6 +8,9 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- New command `oeds-post refresh radar gas`: refreshes the materialized views of
+  the Energy Radar (`packages/radar`) after a GIE run.
+
 - Day-ahead price forecast: without EXAA prices of the target day the hourly
   level comes from a new model (`no_exaa.py`) with its own wind and solar
   forecast from ECMWF IFS, and the quantiles from its own past errors. Backtest

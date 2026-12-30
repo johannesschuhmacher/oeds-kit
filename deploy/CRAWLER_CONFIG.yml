@@ -301,6 +301,8 @@ gie_agsi_alsi:
   schema_name: gie_agsi_alsi
   description: Crawls GIE AGSI gas storage and ALSI LNG data via x-key API access
   schedule: 20 5 * * *
+  post_run_scripts:
+  - oeds-post refresh radar gas
   lookback_days: 30
 tradinghub:
   enable: false
