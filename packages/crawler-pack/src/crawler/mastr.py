@@ -4,8 +4,10 @@
 
 
 import os
+import re
 import time
 import zipfile
+from io import BytesIO
 from pathlib import Path
 
 import pandas as pd
@@ -46,6 +48,12 @@ key_fields = {
     "Ertuechtigungen": "Id",
     "EinheitenAenderungNetzbetreiberzuordnungen": None,
 }
+
+# References to control characters that XML 1.0 forbids (all below 32 except tab, LF
+# and CR). Operators' free text can contain them, and one stops the XML parser.
+INVALID_CHAR_REF = re.compile(
+    r"&#(?:x0*(?:[0-8bcef]|1[0-9a-f])|0*(?:[0-8]|1[1-24-9]|2[0-9]|3[01]));", re.IGNORECASE
+)
 
 
 class MastrCrawler(KitCrawler):
@@ -122,7 +130,9 @@ class MastrCrawler(KitCrawler):
 
         Gives the same columns, values and dtypes as pd.read_xml (raw element text through
         pandas' TextParser) in about 60 % of the time; the export has 20M+ records.
+        References to forbidden control characters are dropped. The export is UTF-16.
         """
+        file = BytesIO(INVALID_CHAR_REF.sub("", file.read().decode("utf-16")).encode("utf-16"))
         rows = []
         depth = 0
         for event, element in etree.iterparse(file, events=("start", "end")):

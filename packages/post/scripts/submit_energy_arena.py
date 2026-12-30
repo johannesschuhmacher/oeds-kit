@@ -17,9 +17,8 @@ quarter-hour (96, or 92/100 on clock-change days) in EUR/MWh with two
 decimals, anchored by `target_start` (local midnight). The deadline is 12:00
 Europe/Berlin on the day before; the latest submission before it counts.
 
-Without the EXAA prices of the target day the forecast falls back to LEAR
-without EXAA inputs, which is about twice as far off (backtest RMSE 32 against
-15). So the submission waits for EXAA prices of the whole target day in
+Without the EXAA prices of the target day the forecast comes from a model
+without EXAA, which is further off (docs/energy_arena.md). So the submission waits for EXAA prices of the whole target day in
 `entsoe_api.day_ahead_prices` and for a forecast run newer than them. If they
 are still missing in the last 45 minutes before the deadline
 (`FALLBACK_BEFORE_DEADLINE`), the forecast without EXAA is submitted. A later
