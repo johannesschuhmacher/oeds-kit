@@ -15,12 +15,17 @@ are missing at the time of the forecast (`no_exaa_level`).
    CO2, temperature and calendar.
 4. Half of the model's own recent daily error is taken off.
 
-Only values known on D-1 at 10:00 UTC enter. All tables below have one row per
+A second fit also takes the Swiss day-ahead price of the target day. It comes out
+minutes before the deadline, so the fit is made earlier (`prepare_swiss_level`) and
+only evaluated once the price is there (`swiss_no_exaa_level`).
+
+Apart from that price only values known on D-1 at 10:00 UTC enter. All tables below have one row per
 local day (Europe/Berlin) and one column per local clock hour 0-23.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from datetime import date
 
@@ -242,44 +247,140 @@ PRICE_INPUTS = [
 ]  # fmt: skip
 
 
-def _boosting(train: pd.DataFrame, test: pd.DataFrame, base: str, loss: str) -> pd.Series:
+SWISS_PRICE_INPUTS = ["ch", "ch_chg", "ch_mean", "ch_mean_chg", "ch_rel", "ch_mo", "sdac_d1_ch_chg"]
+
+
+def _swiss_features(rows: pd.DataFrame, swiss: pd.DataFrame) -> pd.DataFrame:
+    """Swiss day-ahead price of the day itself (`swiss`: local days x clock hours)."""
+    change, mean = swiss - swiss.shift(1), swiss.mean(axis=1)
+
+    def on_rows(table: pd.DataFrame) -> np.ndarray:
+        return table.stack(future_stack=True).reindex(rows.index).to_numpy()
+
+    day = rows.index.get_level_values(0)
+    ch, ch_change = on_rows(swiss), on_rows(change)
+    return pd.DataFrame(
+        {
+            "ch": ch,
+            "ch_chg": ch_change,
+            "ch_mean": mean.reindex(day).to_numpy(),
+            "ch_mean_chg": mean.diff().reindex(day).to_numpy(),
+            "ch_rel": ch - mean.reindex(day).to_numpy(),
+            "ch_mo": ch - rows["mo"],
+            "sdac_d1_ch_chg": rows["sdac_d1"] + ch_change,
+        },
+        rows.index,
+    )
+
+
+def _fit_boosting(train: pd.DataFrame, start: pd.Timestamp, base: str, loss: str):
     """Gradient boosting on price - `base` with weights exp(-age / 1 year)."""
     from sklearn.ensemble import HistGradientBoostingRegressor
 
     y = train["y"] - train[base]
     if loss == "squared_error":
         y = y.clip(-80, 80)
-    age = (test.index[0][0] - train.index.get_level_values(0)).days
+    age = (start - train.index.get_level_values(0)).days
     model = HistGradientBoostingRegressor(
         loss=loss, max_iter=400, learning_rate=0.04, max_leaf_nodes=20, min_samples_leaf=60, l2_regularization=5, max_features=0.4, random_state=0
     )  # fmt: skip
-    inputs = train.columns.drop("y")
-    model.fit(train[inputs], y, sample_weight=np.exp(-age / 365))
-    return test[base] + model.predict(test[inputs])
+    return model.fit(train.drop(columns="y"), y, sample_weight=np.exp(-age / 365))
 
 
-def _ridge(train: pd.DataFrame, test: pd.DataFrame) -> pd.Series:
-    """Ridge regression per hour on asinh(price / 40) of the last 364 days."""
-    from sklearn.linear_model import Ridge
-    from sklearn.preprocessing import StandardScaler
-
-    rows = pd.concat([train[train.index.get_level_values(0) >= test.index[0][0] - pd.Timedelta(days=364)], test])
+def _ridge_inputs(rows: pd.DataFrame) -> pd.DataFrame:
     X = rows.drop(columns=["y", "hour", "month", "dow"])
-    X[PRICE_INPUTS] = np.arcsinh(X[PRICE_INPUTS] / 40)
+    prices = [name for name in (*PRICE_INPUTS, *SWISS_PRICE_INPUTS) if name in X]
+    X[prices] = np.arcsinh(X[prices] / 40)
     X["rl2"], X["rl_gas"] = rows["rl"] ** 2, rows["rl"] * rows["gas"]
     for weekday in range(6):
         X[f"dow_{weekday}"] = (rows["dow"] == weekday).astype(float)
-    parts = []
+    return X
+
+
+def _fit_ridge(train: pd.DataFrame, start: pd.Timestamp) -> list[tuple]:
+    """Ridge regression per hour on asinh(price / 40) of the last 364 days: scaler,
+    model and the last known inputs, which fill gaps, of each hour."""
+    from sklearn.linear_model import Ridge
+    from sklearn.preprocessing import StandardScaler
+
+    train = train[train.index.get_level_values(0) >= start - pd.Timedelta(days=364)]
+    X = _ridge_inputs(train)
+    fits = []
     for hour in range(24):
-        x = X.xs(hour, level=1).ffill().fillna(0)
-        y = np.arcsinh(rows["y"].xs(hour, level=1) / 40)
-        fit = x.index < test.index[0][0]
-        age = (test.index[0][0] - x.index[fit]).days
-        scaler = StandardScaler().fit(x[fit])
-        model = Ridge(alpha=60.0).fit(scaler.transform(x[fit]), y[fit], sample_weight=np.exp(-age / 180))
-        z = np.clip(model.predict(scaler.transform(x[~fit]).clip(-5, 5)), -3, 3.5)
-        parts.append(pd.Series(40 * np.sinh(z), pd.MultiIndex.from_product([x.index[~fit], [hour]])))
-    return pd.concat(parts).reindex(test.index)
+        x = X.xs(hour, level=1).ffill()
+        last, x = x.iloc[-1], x.fillna(0)
+        y = np.arcsinh(train["y"].xs(hour, level=1) / 40)
+        scaler = StandardScaler().fit(x)
+        model = Ridge(alpha=60.0).fit(scaler.transform(x), y, sample_weight=np.exp(-(start - x.index).days / 180))
+        fits.append((scaler, model, last))
+    return fits
+
+
+def _fit_models(train: pd.DataFrame, start: pd.Timestamp) -> dict:
+    return {
+        "mo_fast": _fit_boosting(train, start, "mo_fast", "absolute_error"),
+        "sdac_d1": _fit_boosting(train, start, "sdac_d1", "absolute_error"),
+        "mo": _fit_boosting(train, start, "mo", "squared_error"),
+        "ridge": _fit_ridge(train, start),
+    }
+
+
+def _predict(models: dict, rows: pd.DataFrame) -> pd.Series:
+    """Mean of the four models on `rows`."""
+    values = [rows[base] + models[base].predict(rows.drop(columns="y")) for base in ("mo_fast", "sdac_d1", "mo")]
+    X = _ridge_inputs(rows)
+    parts = []
+    for hour, (scaler, model, last) in enumerate(models["ridge"]):
+        x = X.xs(hour, level=1).ffill().fillna(last).fillna(0)
+        z = np.clip(model.predict(scaler.transform(x).clip(-5, 5)), -3, 3.5)
+        parts.append(pd.Series(40 * np.sinh(z), pd.MultiIndex.from_product([x.index, [hour]])))
+    return pd.concat([*values, pd.concat(parts).reindex(rows.index)], axis=1).mean(axis=1)
+
+
+def _complete_rows(inputs: NoExaaInputs, target_date: date) -> pd.DataFrame:
+    rows = _features(inputs, target_date)
+    required = ["load", "wind", "solar", "sdac_d1", "sdac_d7", "mo", "mo_fast"]
+    missing = [name for name in required if rows.loc[pd.Timestamp(target_date), name].isna().any()]
+    if missing:
+        raise ValueError(f"inputs of the target day are incomplete: {', '.join(missing)}")
+    return rows.dropna(subset=required)
+
+
+def _fit_block(train: pd.DataFrame, test: pd.DataFrame, start: pd.Timestamp) -> tuple[dict, pd.Series]:
+    models = _fit_models(train, start)
+    return models, _predict(models, test)
+
+
+def _fit_blocks(rows: pd.DataFrame, target: pd.Timestamp) -> list[tuple[dict, pd.Series]]:
+    """Models and forecasts of the PAST_DAYS days before the target day in blocks of
+    REFIT_DAYS days, then of the target day; each fitted on earlier days only.
+
+    One process with one thread per block: the threads of a single gradient boosting
+    fit slow each other down on a busy host."""
+    from joblib import Parallel, delayed, parallel_config
+
+    day = rows.index.get_level_values(0)
+    blocks = []
+    for age in range(PAST_DAYS, -1, -REFIT_DAYS):
+        start = target - pd.Timedelta(days=age)
+        test = rows[(day >= start) & (day < start + pd.Timedelta(days=REFIT_DAYS))]
+        train = rows[(day < start) & (day >= start - pd.Timedelta(days=TRAIN_DAYS)) & rows["y"].notna()]
+        if not test.empty:
+            blocks.append(delayed(_fit_block)(train, test, start))
+    with parallel_config(backend="loky", inner_max_num_threads=1):
+        return Parallel(n_jobs=min(len(blocks), os.cpu_count() or 1), max_nbytes=None)(blocks)
+
+
+def _corrected_level(level: pd.Series, y: pd.Series, target_date: date) -> pd.Series:
+    """`level` minus half of its own recent daily error, on UTC hours."""
+    error = (level - y.reindex(level.index)).groupby(level=0).mean().clip(-40, 40)
+    error = error.reindex(pd.date_range(error.index[0], pd.Timestamp(target_date)))
+    correction = 0.5 * error.ewm(halflife=4, ignore_na=True).mean().shift(1).fillna(0)
+    level = level - correction.reindex(level.index.get_level_values(0)).to_numpy()
+
+    hours = pd.date_range(_day_hours(level.index[0][0].date())[0], _day_hours(target_date)[-1], freq="h")
+    local = hours.tz_convert(BERLIN_TZ)
+    return pd.Series(level.reindex([local.tz_localize(None).normalize(), local.hour]).to_numpy(), hours)
 
 
 def no_exaa_level(inputs: NoExaaInputs, target_date: date) -> pd.Series:
@@ -288,36 +389,40 @@ def no_exaa_level(inputs: NoExaaInputs, target_date: date) -> pd.Series:
 
     Backtest (January 2025 to December 2026) in docs/energy_arena.md.
     """
+    rows = _complete_rows(inputs, target_date)
+    level = pd.concat([forecast for _, forecast in _fit_blocks(rows, pd.Timestamp(target_date))])
+    return _corrected_level(level, rows["y"], target_date)
+
+
+def prepare_swiss_level(inputs: NoExaaInputs, target_date: date) -> dict:
+    """Everything of the fit with the Swiss price but the price of the target day:
+    the fitted models, the target day's other inputs and the forecasts of the
+    PAST_DAYS days before. Can be pickled; takes as long as `no_exaa_level`."""
     target = pd.Timestamp(target_date)
-    rows = _features(inputs, target_date)
-    required = ["load", "wind", "solar", "sdac_d1", "sdac_d7", "mo", "mo_fast"]
-    missing = [name for name in required if rows.loc[target, name].isna().any()]
-    if missing:
-        raise ValueError(f"inputs of the target day are incomplete: {', '.join(missing)}")
-    rows = rows.dropna(subset=required)
-    day = rows.index.get_level_values(0)
+    rows = _complete_rows(inputs, target_date)
+    swiss = _local_table(inputs.prices["CH"], pd.date_range(rows.index[0][0] - pd.Timedelta(days=1), target))
+    both = pd.concat([rows, _swiss_features(rows, swiss)], axis=1)
+    day = both.index.get_level_values(0)
+    both = both[both["ch"].notna() | (day == target)]
+    blocks = _fit_blocks(both, target)
+    past = pd.concat([forecast for _, forecast in blocks[:-1]])
+    return {
+        "day": target_date,
+        "models": blocks[-1][0],
+        "rows": rows.loc[[target]],
+        "swiss_day_before": swiss.iloc[-2:-1],
+        "past": past,
+        "past_price": rows["y"].reindex(past.index),
+    }
 
-    parts = []
-    for age in range(PAST_DAYS, -1, -REFIT_DAYS):
-        start = target - pd.Timedelta(days=age)
-        test = rows[(day >= start) & (day < start + pd.Timedelta(days=REFIT_DAYS))]
-        train = rows[(day < start) & (day >= start - pd.Timedelta(days=TRAIN_DAYS)) & rows["y"].notna()]
-        if test.empty:
-            continue
-        models = [
-            _boosting(train, test, "mo_fast", "absolute_error"),
-            _boosting(train, test, "sdac_d1", "absolute_error"),
-            _boosting(train, test, "mo", "squared_error"),
-            _ridge(train, test),
-        ]
-        parts.append(pd.concat(models, axis=1).mean(axis=1))
-    level = pd.concat(parts)
 
-    error = (level - rows["y"].reindex(level.index)).groupby(level=0).mean().clip(-40, 40)
-    error = error.reindex(pd.date_range(error.index[0], target))
-    correction = 0.5 * error.ewm(halflife=4, ignore_na=True).mean().shift(1).fillna(0)
-    level = level - correction.reindex(level.index.get_level_values(0)).to_numpy()
-
-    hours = pd.date_range(_day_hours(level.index[0][0].date())[0], _day_hours(target_date)[-1], freq="h")
-    local = hours.tz_convert(BERLIN_TZ)
-    return pd.Series(level.reindex([local.tz_localize(None).normalize(), local.hour]).to_numpy(), hours)
+def swiss_no_exaa_level(prepared: dict, swiss: pd.Series) -> pd.Series:
+    """Like `no_exaa_level`, with the hourly Swiss price of the target day."""
+    target = pd.Timestamp(prepared["day"])
+    day_table = _local_table(swiss, pd.DatetimeIndex([target]))
+    if day_table.isna().any(axis=None):
+        raise ValueError("the Swiss price of the target day is incomplete")
+    rows = prepared["rows"]
+    features = _swiss_features(rows, pd.concat([prepared["swiss_day_before"], day_table]))
+    level = pd.concat([prepared["past"], _predict(prepared["models"], pd.concat([rows, features], axis=1))])
+    return _corrected_level(level, prepared["past_price"], prepared["day"])
