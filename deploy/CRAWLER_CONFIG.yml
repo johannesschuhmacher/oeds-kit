@@ -83,6 +83,11 @@ entsoe_files:
       fms_package_window_months: 3
       fms_package_write_mode: full_upsert
       run_post_scripts: true
+      # Replaces the list above. The radar refresh rereads the full history: daily, not hourly.
+      post_run_scripts:
+      - oeds-post gapfill entsoe-files
+      - oeds-post refresh entsoe-availability-map
+      - oeds-post refresh radar power
       target_data_items:
       - ActualTotalLoad_6.1.A_r3
       - DayAheadTotalLoadForecast_6.1.B_r3

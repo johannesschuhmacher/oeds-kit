@@ -222,6 +222,7 @@ Jobs (only the named jobs are scheduled):
 
 After a successful scheduled run of these jobs, `post_run_scripts` fill gaps
 into `entsoe_files_gapfilled` and refresh the availability map (`packages/post`).
+After `revision_sweep_daily` they also refresh the power views of the Energy Radar.
 
 ## Run by hand
 
