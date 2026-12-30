@@ -24,6 +24,13 @@ CONFIG_FILE = Path(
 # SQL files: a view comes after the views it reads. tests/test_refresh_radar.py checks this.
 VIEWS = {
     "gas": ("ind_gas_daily",),  # after gie_agsi_alsi
+    "power": (  # after entsoe_files, job revision_sweep_daily
+        "stg_power_generation_daily",
+        "stg_power_load_daily",
+        "stg_power_price_country_daily",
+        "stg_power_flows_daily",
+        "ind_power_daily",
+    ),
 }
 
 

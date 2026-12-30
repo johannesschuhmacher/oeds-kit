@@ -91,7 +91,8 @@ ssh oeds 'source /etc/oeds-gruppe.env; psql -v ON_ERROR_STOP=1' < packages/radar
 ```
 
 All five data objects are materialized views and are not updated by applying the files again.
-Refresh them after new ENTSO-E data, the indicators last:
+The scheduler refreshes them after every successful `revision_sweep_daily` run of `entsoe_files`,
+see [Refreshing materialized views](#refreshing-materialized-views). By hand, the indicators last:
 
 ```bash
 ssh oeds 'source /etc/oeds-gruppe.env; psql -v ON_ERROR_STOP=1' <<'SQL'
@@ -105,7 +106,7 @@ SQL
 
 ### Limits
 
-- Nothing refreshes these views automatically yet, and a refresh rereads the full history.
+- A refresh rereads the full history, so it runs once a day and not after the hourly ENTSO-E job.
 - Shares refer to generation reported to ENTSO-E, which is below or above load depending on
   country and year. Italy uses the price of zone IT-North.
 - ENTSO-E revises past days, so values can change slightly between refreshes.
