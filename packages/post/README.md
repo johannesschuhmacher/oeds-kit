@@ -20,6 +20,7 @@ crawlers have written source tables.
 
 - gapfilling
 - price forecasting
+- early warning for low gas storage (`packages/radar`)
 - ENTSO-E availability map refresh
 - derived SQL refresh tools
 - Energy Arena submission of the price forecast
@@ -33,6 +34,7 @@ oeds-post refresh entsoe-availability-map
 oeds-post refresh radar gas
 oeds-post refresh radar power
 oeds-post forecast day-ahead-price
+oeds-post forecast gas-warning
 oeds-post backfill entsoe-unavailability
 oeds-post submit energy-arena
 ```

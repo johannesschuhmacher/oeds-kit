@@ -8,6 +8,10 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 
 ## Unreleased
 
+- New command `oeds-post forecast gas-warning`: weekly early warning for critically
+  low gas storage in DE and EU, projection for AT, FR, IT and NL. Runs after a GIE
+  run and writes `radar.gas_warning` and `radar.gas_projection`.
+
 - New command `oeds-post refresh radar gas`: refreshes the materialized views of
   the Energy Radar (`packages/radar`) after a GIE run. `oeds-post refresh radar
   power` does the same after the daily `revision_sweep_daily` job of `entsoe_files`.

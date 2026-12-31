@@ -724,6 +724,679 @@
       }
     },
     {
+      "id": 110,
+      "type": "row",
+      "title": "Frühwarnung Gasspeicher – kritisch niedriger Füllstand, kein Nachweis eines Gasmangels",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 111,
+      "type": "stat",
+      "title": "Speicher-Frühwarnung",
+      "description": "Regel (jeden Montag, Daten bis Samstag davor): Beobachten (Mai–Okt.), wenn mindestens 2/3 der Vorjahre, ab heute wiederholt, am 1. November unter 75 % enden. Warnung (Juni–Okt.), wenn das Tempo der letzten 28 Tage am 1. November unter 70 % führt. Warnung (Okt.–März), wenn dieses Tempo oder mindestens 2/3 der Vorjahre bis 31. März unter 30 % führen oder 30 % seit 1. November schon unterschritten wurden. Alarm nur für DE und EU. Anders als die Gas-Ampel (heute im Vergleich zu früher) blickt sie nach vorn.",
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 8,
+        "h": 6
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select issue_date::timestamp as time, area as metric,\n  case when is_stale then 4 else case level when 'none' then 0 when 'watch' then 1 when 'warning' then 2 when 'off' then 3 when 'no_data' then 5 end end as value\nfrom radar.v_gas_warning\nwhere is_latest and area in ($country)\norder by 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "#E0B400",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              },
+              {
+                "color": "gray",
+                "value": 3
+              },
+              {
+                "color": "purple",
+                "value": 4
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "keine Warnung",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Beobachten",
+                  "color": "#E0B400",
+                  "index": 1
+                },
+                "2": {
+                  "text": "Warnung",
+                  "color": "red",
+                  "index": 2
+                },
+                "3": {
+                  "text": "nur Projektion",
+                  "color": "gray",
+                  "index": 3
+                },
+                "4": {
+                  "text": "veraltet",
+                  "color": "purple",
+                  "index": 4
+                },
+                "5": {
+                  "text": "keine Daten",
+                  "color": "purple",
+                  "index": 5
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "auto",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 112,
+      "type": "table",
+      "title": "Begründung und Datenstand",
+      "description": "Beide Signale im Klartext. Ein Anteil der Vorjahre ist keine Wahrscheinlichkeit.",
+      "gridPos": {
+        "x": 8,
+        "y": 25,
+        "w": 16,
+        "h": 6
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select area as \"Gebiet\", reason as \"Begründung\", round(fill_pct::numeric, 1) as \"Füllstand %\",\n  to_char(data_until, 'DD.MM.YYYY') as \"Daten bis\", to_char(issue_date, 'DD.MM.YYYY') as \"Ausgabe\"\nfrom radar.v_gas_warning\nwhere is_latest and area in ($country)\norder by 1"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto",
+              "wrapText": true
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Gebiet"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Füllstand %"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Daten bis"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Ausgabe"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 113,
+      "type": "trend",
+      "title": "Projektion $vergleich: Vorjahre wiederholt und aktuelles Tempo",
+      "description": "Heutiger Füllstand plus die täglichen Netto-Flüsse jedes Vorjahres (in % des Arbeitsgasvolumens): Median und Spannweite. Der niedrigste Pfad ist der Stresspfad. Rot = mittlerer Netto-Fluss der letzten 28 Tage fortgeschrieben. Auf 0–100 % begrenzt. Grenzen: 75 % und 70 % gelten für den 1. November, 30 % vom 1. November bis 31. März. Keine Wahrscheinlichkeitsprognose.",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 14,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select extract(epoch from gas_day::timestamp) * 1000 as \"Datum\",\n  past_min_pct as \"Stresspfad (niedrigstes Vorjahr)\", past_max_pct as \"Höchstes Vorjahr\",\n  past_median_pct as \"Median der Vorjahre\", pace_pct as \"Tempo der letzten 28 Tage\",\n  case when to_char(gas_day, 'MMDD') >= '1101' or to_char(gas_day, 'MMDD') <= '0331' then 30 end as \"Grenze Winter 30 %\",\n  case when to_char(gas_day, 'MMDD') between '0501' and '1101' then 70 end as \"Grenze 1. Nov. 70 %\",\n  case when to_char(gas_day, 'MMDD') between '0501' and '1101' then 75 end as \"Grenze 1. Nov. 75 %\"\nfrom radar.v_gas_projection\nwhere area = '$vergleich'\norder by gas_day"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "spanNulls": false,
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Stresspfad (niedrigstes Vorjahr)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8AB8FF"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Höchstes Vorjahr"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8AB8FF"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 0
+              },
+              {
+                "id": "custom.fillBelowTo",
+                "value": "Stresspfad (niedrigstes Vorjahr)"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 25
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Median der Vorjahre"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tempo der letzten 28 Tage"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Grenze Winter 30 %"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "text"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Grenze 1. Nov. 70 %"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Grenze 1. Nov. 75 %"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E0B400"
+                }
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 1
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Datum"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:DD.MM.YY"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "^(?!Datum).*$"
+            },
+            "properties": [
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "xField": "Datum",
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 114,
+      "type": "table",
+      "title": "Projektion $vergleich zu festen Tagen (% gefüllt)",
+      "description": "7, 30 und 90 Tage nach der Ausgabe sowie die festen Stichtage im Projektionszeitraum. 1. Februar: gesetzliche Vorgabe 30 % je Speicher, hier nur Referenz. Mittlerer Fehler im Rücktest 2014–2026 für DE: Median der Vorjahre 1,3 / 3,6 / 8,2 Prozentpunkte nach 7 / 30 / 90 Tagen, Tempo 1,4 / 5,5 / 19,2.",
+      "gridPos": {
+        "x": 14,
+        "y": 31,
+        "w": 10,
+        "h": 10
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "table",
+          "rawQuery": true,
+          "rawSql": "select case when days_ahead in (7, 30, 90) then days_ahead || ' Tage' else to_char(gas_day, 'DD.MM.') || ' (Stichtag)' end as \"Horizont\",\n  to_char(gas_day, 'DD.MM.YYYY') as \"Datum\", round(past_median_pct::numeric, 1) as \"Median Vorjahre\",\n  round(past_min_pct::numeric, 1) as \"Stresspfad\", round(pace_pct::numeric, 1) as \"Tempo 28 Tage\"\nfrom radar.v_gas_projection\nwhere area = '$vergleich' and (days_ahead in (7, 30, 90) or to_char(gas_day, 'MMDD') in ('0201', '0331', '1101'))\norder by gas_day"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Horizont"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Datum"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Median Vorjahre"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Stresspfad"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      }
+    },
+    {
+      "id": 115,
+      "type": "state-timeline",
+      "title": "Verlauf der Frühwarnung",
+      "description": "Rücktest = heutige Regel nachträglich auf damals verfügbare Tage angewendet (AGSI-Werte in heutiger, evtl. korrigierter Fassung). Live = am jeweiligen Montag gespeichert und nie geändert. Für ältere Jahre den Zeitraum oben rechts erweitern.",
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 5
+      },
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "P6EAA63344BCC9F38"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "P6EAA63344BCC9F38"
+          },
+          "editorMode": "code",
+          "format": "time_series",
+          "rawQuery": true,
+          "rawSql": "select issue_date::timestamp as time, area || case mode when 'live' then ' live' else ' Rücktest' end as metric,\n  case level when 'none' then 0 when 'watch' then 1 when 'warning' then 2 when 'off' then 3 when 'no_data' then 5 end as value\nfrom radar.v_gas_warning\nwhere $__timeFilter(issue_date) and area in ($country) and area in ('DE', 'EU')\norder by 1, 2"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "text"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "keine Warnung",
+                  "color": "green",
+                  "index": 0
+                },
+                "1": {
+                  "text": "Beobachten",
+                  "color": "#E0B400",
+                  "index": 1
+                },
+                "2": {
+                  "text": "Warnung",
+                  "color": "red",
+                  "index": 2
+                },
+                "3": {
+                  "text": "nur Projektion",
+                  "color": "gray",
+                  "index": 3
+                },
+                "4": {
+                  "text": "veraltet",
+                  "color": "purple",
+                  "index": 4
+                },
+                "5": {
+                  "text": "keine Daten",
+                  "color": "purple",
+                  "index": 5
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mergeValues": true,
+        "showValue": "never",
+        "alignValue": "left",
+        "rowHeight": 0.8,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 116,
+      "type": "text",
+      "title": "Wie verlässlich ist das?",
+      "gridPos": {
+        "x": 0,
+        "y": 46,
+        "w": 24,
+        "h": 4
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Stressdiagnose, kein Nachweis eines Gasmangels.** Rücktest über 12 Winter (2014/15–2025/26), Füllstand unter 30 % bis 31. März: **DE 6 von 6 erkannt, 1 Fehlalarm in 6 übrigen Wintern**, 54–80 Tage Vorlauf. **EU 6 von 6, aber 3 Fehlalarme in 6.** Die Regel wurde in Kenntnis dieser Jahre gewählt; unabhängig ist erst der Live-Test ab 04.01.2027. 12 Winter belegen keine Trefferquote (6 von 6 passt zu 54–100 %). Lieferausfälle und Preisschocks wie 2022 erkennt die Regel nicht. 75 % ist eine eigene Sicherheitsmarge, 70 % der ungefähre Mittelwert der deutschen Vorgaben."
+      }
+    },
+    {
       "id": 20,
       "type": "row",
       "collapsed": false,
@@ -731,7 +1404,7 @@
       "title": "Erweiterungen Gasspeicher 2.1–2.3 (Hannah) – noch nicht evaluiert",
       "gridPos": {
         "x": 0,
-        "y": 24,
+        "y": 50,
         "w": 24,
         "h": 1
       }
@@ -743,7 +1416,7 @@
       "description": "Berechnung: AGSI-Status je Gebiet und Gastag im gewählten Zeitraum; C = bestätigt, E = geschätzt, N = keine Daten (Farben sind reine Kodierung, keine Schwelle). Lücken = kein Status oder keine Zeile. Zum Abgleich mit dem Panel „Füllstand“ oben: gleiche Zeitachse. Quelle: GIE AGSI, Feld status, über radar.stg_gas_storage_ext_daily. Einschränkung: Der Status beschreibt den Stand beim letzten Laden; AGSI kann Tage nachträglich bestätigen oder korrigieren. Erweiterung nach Vorschlag H. Pliefke (12.12.2026), noch nicht evaluiert (keine Frühwarn-Auswertung, keine AUC).",
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 51,
         "w": 24,
         "h": 5
       },
@@ -822,7 +1495,7 @@
       "description": "Berechnung: „Reichweite bei aktueller Entnahme (7-Tage-Mittel)“ = reach_days aus radar.ind_gas_daily, unverändert (Gasinhalt / 7-Tage-Mittel der Netto-Entnahme, nur bei Netto-Entnahme > 0). „Reichweite bei voller Entnahmekapazität“ = Gasinhalt (GWh) / von AGSI gemeldete Entnahmekapazität (GWh/Tag), NULL bei fehlender Kapazität oder Kapazität ≤ 0; Spalte reach_days_capacity in radar.ind_gas_ext_daily. Beide Linien in der Anzeige bei reach_display_cap_days (radar.cfg_gas_ext, derzeit 365) gedeckelt; Lücke = keine Netto-Entnahme (Einspeicherung) bzw. keine Kapazität. Quelle: GIE AGSI (gas_in_storage, withdrawal_capacity). Begründung laut Vorschlag (Annahme, nicht von uns gemessen): Die Kapazitätsvariante ist eine Zustandsgröße wie der Füllstand – wie lange der Speicher bei Höchstentnahme überhaupt liefern könnte, also die kürzestmögliche Reichweite. Laut Vorschlag sinkt die maximale Entnahmeleistung physikalisch mit dem Füllstand; ob AGSI diese Abhängigkeit in der gemeldeten Kapazität abbildet, ist nicht geprüft. Die bestehende Reichweite zählt laut Ausarbeitung (Abschnitt 9.2) zu den Tempo-Indikatoren und läuft gleichzeitig mit dem Ereignis. Einschränkung: Die gemeldete Kapazität steigt bei DE und EU 2011–2015 stark an (z. B. DE von rund 1 900 auf über 5 000 GWh/Tag); ob das reale Kapazität oder Meldeabdeckung ist, ist nicht geprüft. ES meldet über lange Strecken konstante Werte, am 28.12.2018 Kapazität 0 (→ Lücke). Erweiterung nach Vorschlag H. Pliefke (12.12.2026), noch nicht evaluiert (keine Frühwarn-Auswertung, keine AUC). Darstellung: y-Achse logarithmisch, damit beide Linien lesbar bleiben.",
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 56,
         "w": 12,
         "h": 8
       },
@@ -883,7 +1556,7 @@
       "description": "Berechnung: Füllstand minus Median des Füllstands am selben Tag im Gasjahr. „Referenz: 10 Vorjahre (Standard)“ = fill_gap_pp aus radar.ind_gas_daily (Gasjahre g−10 … g−1). Alternative = radar.ind_gas_ref_daily, Variante alt: ref_window_years Gasjahre (radar.cfg_gas_ext, derzeit 10), die mit min(g−1, ref_alt_last_gas_year) enden (derzeit 2020 = Gasjahr 2020/21). Gleiche Formel, gleiche Mindestzahl an Vorjahren, nur andere Referenzjahre; bis Gasjahr 2021/22 sind beide Linien identisch. Annahme (Vorschlag 2.2): Füllstandsvorgaben galten ab 2022; Gasjahre bis 2020/21 gelten als unreguliert, 2021/22 wird als Übergangsjahr ausgeschlossen. Das ist eine Setzung, nicht geprüft. Quelle: GIE AGSI. Einschränkung: Die alternative Referenz wird mit jedem Jahr älter; Marktveränderungen seit 2021 fließen nicht ein. Erweiterung nach Vorschlag H. Pliefke (12.12.2026), noch nicht evaluiert (keine Frühwarn-Auswertung, keine AUC).",
       "gridPos": {
         "x": 12,
-        "y": 30,
+        "y": 56,
         "w": 12,
         "h": 8
       },
