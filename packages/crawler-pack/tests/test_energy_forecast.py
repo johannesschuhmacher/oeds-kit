@@ -30,17 +30,21 @@ def test_csv_history_uses_runtime_data_directory(monkeypatch, tmp_path):
 
 # 1 failure: the session retries. 5 failures: all session attempts are used up,
 # only the later second request succeeds (outage of 2026-12-26).
-@pytest.mark.parametrize('failed_connections', [1, 5])
-def test_download_retries_a_failed_connection(monkeypatch, failed_connections):
+# 4 failures and a 502: the last session attempt reaches a server that is not
+# ready yet (outage of 2027-01-02).
+@pytest.mark.parametrize('failed_connections, bad_gateways', [(1, 0), (5, 0), (4, 1)])
+def test_download_retries_a_failed_connection(monkeypatch, failed_connections, bad_gateways):
     import crawler.energyforecast as energyforecast
     from crawler.common.crawler_utils import build_session
 
     start = (pd.Timestamp.now(tz='UTC') + pd.Timedelta(hours=1)).floor('15min')
     body = json.dumps([{'start': start.isoformat(), 'price': 0.1, 'price_origin': 'forecast'}]).encode()
 
+    statuses = [502] * bad_gateways
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            self.send_response(200)
+            self.send_response(statuses.pop() if statuses else 200)
             self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
@@ -75,6 +79,7 @@ def test_download_retries_a_failed_connection(monkeypatch, failed_connections):
         server.shutdown()
 
     assert len(failures) == failed_connections
+    assert not statuses
     assert df is not None
     assert df['p_h_00_m_00'].tolist() == [pytest.approx(0.1)]
 
