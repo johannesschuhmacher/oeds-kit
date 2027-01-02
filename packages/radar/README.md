@@ -15,6 +15,7 @@ SQL views of the Energy Radar team project.
 | `sql/20_gas_storage_staging.sql`    | `radar.stg_gie_agsi_daily`, `radar.stg_gas_storage_daily`, `radar.stg_gas_storage_ext_daily`: AGSI country level from `gie_agsi_alsi.daily_inventory`, latest fetch per area and gas day (Radar 3 – Gas) |
 | `sql/30_gas_indicators.sql`         | `radar.cfg_gas_thresholds`, materialized view `radar.ind_gas_daily`: fill level vs. the 10 previous gas years, gas stress and traffic light (Radar 3 – Gas) |
 | `sql/40_gas_indicators_ext.sql`     | `radar.cfg_gas_ext`, `radar.ind_gas_ext_daily`, `radar.ind_gas_ref_daily`: data status, reach at withdrawal capacity, alternative reference window; not evaluated yet (Radar 3 – Gas) |
+| `sql/45_gas_warning.sql`            | `radar.gas_warning`, `radar.gas_projection` and their views `radar.v_*`: weekly early warning for low gas storage, written by `oeds-post forecast gas-warning` (Radar 3 – Gas) |
 | `sql/50_power_staging.sql`          | materialized views `radar.stg_power_generation_daily`, `radar.stg_power_load_daily`, `radar.stg_power_price_country_daily`, `radar.stg_power_flows_daily`: daily values per country from `entsoe_files` (Radar 3 – Strom) |
 | `sql/60_power_indicators.sql`       | `radar.cfg_thresholds_power`, materialized view `radar.ind_power_daily`: residual load, price and nuclear vs. previous years, power stress and traffic light (Radar 3 – Strom) |
 
@@ -77,6 +78,53 @@ which also drops `radar.ind_gas_ext_daily` and `radar.ind_gas_ref_daily`), then 
   refresh while "Letzter Datentag" (staging) moves on.
 - Not in this dashboard yet: daily TTF price (no daily TTF source on the VM), gas imports
   (ENTSOG origin mix and Eurostat monthly data, not ported).
+
+### Early warning for low storage
+
+Warns of **critically low storage, not of a gas shortage**. Storage fell to 20.5 % in February 2026
+without a shortage. Losses of supply and price shocks (2022) are outside its view.
+
+Every Monday, `oeds-post forecast gas-warning` ([code](../post/scripts/run_gas_warning.py)) uses data
+up to the Saturday before and continues today's fill level in two ways:
+
+- **past years**: with the daily net flows of every earlier year, in % of working gas volume;
+- **pace**: with the mean net flow of the last 28 days.
+
+| Level | Active | Condition | Line |
+| --- | --- | --- | --- |
+| watch | May to October | at least 2/3 of the past years below the line on 1 November | 75 %, own safety margin |
+| warning | June to October | pace below the line on 1 November | 70 %, average implied by the German ordinance (not an EU rule) |
+| warning | October to March | pace, or at least 2/3 of the past years, below the line between 1 November and 31 March; or already below it | 30 %, ENTSOG check level for 31 March |
+
+DE and EU get a level. AT, FR, IT and NL get the projection only. With missing days or fewer than
+three past years nothing is stored, and the next daily run tries again.
+
+**Data split.** Nothing is fitted; past years are a growing reference. 2011 to 2013 only serve as
+past years, 2014/15 to 2020/21 are the development winters, 2021/22 to 2025/26 the check winters.
+The thresholds were frozen on 2026-12-31 with all these winters known, so neither part is blind.
+The first unseen data are the live runs from 2027-01-04. A live row is never changed afterwards.
+
+**Backtest** (2026-12-31; event: below 30 % between 1 November and 31 March):
+
+| | DE | EU |
+| --- | --- | --- |
+| Events caught | 6 of 6 | 6 of 6 |
+| Lead time | 54 to 80 days | 53 to 143 days |
+| False alarms in the other winters | 1 of 6 | 3 of 6 |
+| First watch / summer warning 2026 | 4 May / 1 June | 24 August / none |
+| Watch in years that still reached 75 % | 3 of 11 | 1 of 12 |
+
+Six of six is compatible with a true hit rate of 54 to 100 %. Mean error of the past-years median
+after 7 / 30 / 90 days: 1.3 / 3.6 / 8.2 percentage points for DE; of the pace: 1.4 / 5.5 / 19.2.
+Read the median as the projection and the pace as an alarm signal only.
+
+```bash
+oeds-post forecast gas-warning                            # latest Monday, all areas
+oeds-post forecast gas-warning --mode backtest --dry-run  # prints the table, writes nothing
+```
+
+The backtest exits with an error when a pass criterion fails. AGSI revisions can change it slightly.
+Sources and reasoning: kickoff slides 9, 12 and 22, issue #78.
 
 ## Radar 3 – Strom
 

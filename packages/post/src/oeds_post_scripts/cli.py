@@ -17,6 +17,7 @@ COMMANDS: dict[str, tuple[str, tuple[str, ...]]] = {
     "refresh entsoe-availability-map": ("scripts.refresh_entsoe_availability_map", ()),
     "refresh radar": ("scripts.refresh_radar", ()),
     "forecast day-ahead-price": ("scripts.run_price_forecast", ()),
+    "forecast gas-warning": ("scripts.run_gas_warning", ()),
     "backfill entsoe-unavailability": ("scripts.backfill_entsoe_unavailability", ()),
     "submit energy-arena": ("scripts.submit_energy_arena", ()),
     "report energy-arena": ("scripts.report_energy_arena", ()),

@@ -309,6 +309,7 @@ gie_agsi_alsi:
   schedule: 20 5 * * *
   post_run_scripts:
   - oeds-post refresh radar gas
+  - oeds-post forecast gas-warning
   lookback_days: 30
 tradinghub:
   enable: false
