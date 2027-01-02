@@ -12,6 +12,21 @@ SPDX-License-Identifier: AGPL-3.0-or-later
   the Energy Radar (`packages/radar`) after a GIE run. `oeds-post refresh radar
   power` does the same after the daily `revision_sweep_daily` job of `entsoe_files`.
 
+- Day-ahead price forecast: `--swiss-update` also uses the model without EXAA,
+  fitted with the Swiss price: as the whole hourly level when the EXAA prices of
+  the target day are missing (backtest on 728 days: daily RMSE 18.79 -> 16.91
+  EUR/MWh against the fit without the Swiss price), and with weight 0.3
+  (`no_exaa_stale_weight`) on days with stale EXAA (177 days: 15.04 -> 14.45).
+  The new option `--prepare-swiss` makes the fit ahead of the Swiss price; add
+  `oeds-post forecast day-ahead-price --prepare-swiss` to the `post_run_scripts`
+  of the job `energy_arena`, otherwise nothing changes. Model version 0.14.0.
+
+- `oeds-post forecast day-ahead-price` runs its numerical libraries with one
+  thread unless `OMP_NUM_THREADS` or `OPENBLAS_NUM_THREADS` are set. On a
+  virtual machine with a fully loaded host, threads wait for each other: the
+  Swiss model alone took 73 s with 8 threads and 4 s with one. The forecast does
+  not change. The model without EXAA fits its time blocks in parallel processes.
+
 - Day-ahead price forecast: without EXAA prices of the target day the hourly
   level comes from a new model (`no_exaa.py`) with its own wind and solar
   forecast from ECMWF IFS, and the quantiles from its own past errors. Backtest

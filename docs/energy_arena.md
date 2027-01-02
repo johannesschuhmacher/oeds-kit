@@ -158,6 +158,24 @@ weather run of the day is not loaded, the forecast is LEAR without EXAA inputs
 as before. The `ecmwf_ifs` table has no crawler in this repository; without it
 the model is always left out.
 
+A second fit of this model also takes the Swiss price of the target day (level,
+daily mean, profile, change from the day before, distance to the merit-order
+estimate). On all 728 days from January 2025 to December 2026 (refitted every
+four weeks) the daily RMSE of the hourly level went from 18.79 to 16.91
+EUR/MWh, better on 69 % of the days and in every half-year. The Swiss update
+uses it in two cases:
+
+- Without EXAA prices of the target day it gives the whole hourly level, and its
+  past errors the quantiles.
+- On days with stale EXAA it takes 0.3 of the hourly level
+  (`no_exaa_stale_weight`), after the step above and also when that step is left
+  out because of the gap. On 177 Sundays and Mondays from March 2025 to November
+  2026: 15.04 -> 14.45 EUR/MWh, weights of 0.2 to 0.4 about the same (chosen on
+  the same days). In the hindcast of September to December 2026 (33 stale days,
+  quarter-hours): 25.6 -> 24.5, WIS 13.4 -> 12.3, better on 58 % of the days.
+
+On days with fresh EXAA it is not used.
+
 The quantiles are the point forecast shifted by quantiles of the SDAC - EXAA
 differences of the past 56 days, not an error model of the forecast; offsets
 from the forecast's own past errors or per hour of day did not score better.
@@ -223,6 +241,14 @@ it; before the price is out, once the forecast holds it, and on fresh days with
 CH and EXAA too far apart, it does nothing. If the price comes after the deadline,
 the 10:40 submission stays.
 
+The model without EXAA takes several minutes to fit, too long for these last
+minutes. The job `energy_arena` therefore fits it after the submission
+(`--prepare-swiss`), once per target day, and keeps the fit in
+`price_forecast.model_state` (`no_exaa_swiss`). This needs the ECMWF run of the
+day, so the first run of the day may leave it out and a later one makes it. The
+Swiss update only evaluates the fit; without one it does the other steps alone.
+`source_summary_json` names the status under `no_exaa_swiss_model`.
+
 ```yaml
 entsoe_api:
   jobs:
@@ -235,6 +261,7 @@ entsoe_api:
       post_run_scripts:
       - oeds-post forecast day-ahead-price --backtest-days 0
       - oeds-post submit energy-arena
+      - oeds-post forecast day-ahead-price --prepare-swiss
     energy_arena_swiss:
       enable: true
       schedule: 52-58 9,10 * * *

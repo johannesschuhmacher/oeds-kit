@@ -44,6 +44,7 @@ class EnergyForecastCrawler(KitCrawler):
     TOKEN = os.getenv("ENERGY_FORECAST_TOKEN")
     # On 2026-12-26 the host was unreachable for longer than the session retries
     # (about 35 s), and a forecast that is not fetched cannot be loaded later.
+    # On 2027-01-02 the last session retry got a 502 instead (RetryError).
     CONNECTION_RETRY_SECONDS = 300
 
     def __init__(self, crawler_name: str, config: dict):
@@ -104,9 +105,9 @@ class EnergyForecastCrawler(KitCrawler):
             session = build_session()
             try:
                 response = session.get(url, params=params, headers=headers, timeout=30)
-            except requests.ConnectionError:
+            except (requests.ConnectionError, requests.exceptions.RetryError):
                 self.logger.warning(
-                    "%s is unreachable; trying again in %s s.", self.BASE_URL, self.CONNECTION_RETRY_SECONDS
+                    "%s is unavailable; trying again in %s s.", self.BASE_URL, self.CONNECTION_RETRY_SECONDS
                 )
                 time.sleep(self.CONNECTION_RETRY_SECONDS)
                 response = session.get(url, params=params, headers=headers, timeout=30)

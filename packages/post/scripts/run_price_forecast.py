@@ -18,12 +18,19 @@ from dataclasses import replace
 from datetime import date
 import json
 import os
+import pickle
 from pathlib import Path
 import sys
 import time
 from types import SimpleNamespace
 import uuid
 from zoneinfo import ZoneInfo
+
+# One thread for the numerical libraries, which read this when they are loaded. On a
+# virtual machine with a busy host their threads wait for each other: swiss_level took
+# 73 s with 8 threads and 4 s with one. The results are the same.
+for _variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+    os.environ.setdefault(_variable, "1")
 
 import pandas as pd
 from sqlalchemy import create_engine, text
@@ -36,7 +43,16 @@ if str(REPO_ROOT) not in sys.path:
 from oeds_post_scripts.runtime_env import resolve_database_uri
 from oeds_price_forecast.extra_models import chakra_level, mlp_boa_first_input_day, mlp_boa_level
 from oeds_price_forecast.model import PriceForecastConfig, generate_self_test_series
-from oeds_price_forecast.no_exaa import HOME, INPUT_DAYS, WEATHER_DAYS, WEATHER_REGION, NoExaaInputs, no_exaa_level
+from oeds_price_forecast.no_exaa import (
+    HOME,
+    INPUT_DAYS,
+    WEATHER_DAYS,
+    WEATHER_REGION,
+    NoExaaInputs,
+    no_exaa_level,
+    prepare_swiss_level,
+    swiss_no_exaa_level,
+)
 from oeds_price_forecast.upstream import (
     UPSTREAM_MODEL_NAME,
     UPSTREAM_MODEL_VERSION,
@@ -45,6 +61,7 @@ from oeds_price_forecast.upstream import (
     forecast_day_upstream,
     exaa_is_stale,
     mixed_quantiles,
+    own_level_quantiles,
     stale_exaa_shift,
     swiss_gap_too_large,
     swiss_level,
@@ -57,6 +74,8 @@ FORECAST_SCHEMA = "price_forecast"
 PERIODS_PER_DAY = 96
 API_TRAINING_BUFFER_DAYS = 7
 API_MIN_TRAINING_COVERAGE_RATIO = 0.85
+# Name of the fit with the Swiss price in price_forecast.model_state.
+SWISS_FIT = "no_exaa_swiss"
 
 
 def _parse_target_date(raw: str | None) -> date:
@@ -658,7 +677,8 @@ def ensure_forecast_schema(engine, schema: str = FORECAST_SCHEMA) -> None:
                 """
             )
         )
-        # State of a base model that learns online from day to day (extra_models.mlp_boa_level).
+        # State of a base model that learns online from day to day (extra_models.mlp_boa_level)
+        # and the fit prepared for the Swiss price (no_exaa.prepare_swiss_level).
         conn.execute(
             text(
                 f"""
@@ -862,7 +882,7 @@ def _read_model_state(engine, model: str, market_area: str) -> bytes | None:
     return bytes(payload) if payload is not None else None
 
 
-def _write_model_state(engine, model: str, market_area: str, payload: bytes) -> None:
+def _write_model_state(engine, model: str, market_area: str, state_day: date, payload: bytes) -> None:
     with engine.begin() as conn:
         conn.execute(
             text(
@@ -873,7 +893,7 @@ def _write_model_state(engine, model: str, market_area: str, payload: bytes) -> 
                 SET state_day = EXCLUDED.state_day, payload = EXCLUDED.payload, updated_at = now()
                 """
             ),
-            {"model": model, "market_area": market_area, "state_day": _state_day(payload), "payload": payload},
+            {"model": model, "market_area": market_area, "state_day": state_day, "payload": payload},
         )
 
 
@@ -919,7 +939,7 @@ def compute_extra_levels(
                     inputs = load_oeds_inputs(engine, market_area, target_date, history)[:3]
                 level, state = mlp_boa_level(state, *inputs, target_date, deadline)
                 if state is not None:
-                    _write_model_state(engine, name, market_area, state)
+                    _write_model_state(engine, name, market_area, _state_day(state), state)
                 if level is None:
                     raise TimeoutError(f"online learning reached {_state_day(state)} only")
             else:
@@ -1058,6 +1078,54 @@ def compute_no_exaa_level(
     except Exception as exc:  # LEAR without EXAA is the fallback
         level, status = None, f"left out: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"
     print(f"Model without EXAA: {status}")
+    return level, status
+
+
+def run_prepare_swiss(args: argparse.Namespace) -> int:
+    """Fit the model without EXAA with the Swiss price of past days and store it for
+    `--swiss-update`: that price is out minutes before the deadline, too late for a
+    fit of several minutes. Once per target day; any failure only means that the
+    update does without this model."""
+    target_date = _parse_target_date(args.target_date)
+    if args.market_area.replace("-", "_") != HOME:
+        print("Swiss fit: DE_LU only; nothing to do.")
+        return 0
+    engine = create_engine(resolve_database_uri(args.database_uri))
+    started = time.monotonic()
+    try:
+        ensure_forecast_schema(engine)
+        stored = _read_model_state(engine, SWISS_FIT, args.market_area)
+        if stored is not None and pickle.loads(stored)["day"] == target_date:
+            print(f"Swiss fit: already prepared for {target_date}.")
+            return 0
+        config = PriceForecastConfig(market_area=args.market_area, train_days=args.train_days)
+        price, _, covariates, _ = load_oeds_inputs(engine, args.market_area, target_date, config)
+        prepared = prepare_swiss_level(load_no_exaa_inputs(engine, target_date, price, covariates), target_date)
+        _write_model_state(engine, SWISS_FIT, args.market_area, target_date, pickle.dumps(prepared))
+    except Exception as exc:  # optional: the regular forecast is already submitted
+        print(f"Swiss fit: left out: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}")
+        return 0
+    print(f"Swiss fit: prepared for {target_date} in {time.monotonic() - started:.0f} s.")
+    return 0
+
+
+def compute_swiss_no_exaa_level(
+    engine, market_area: str, target_date: date, swiss: pd.Series
+) -> tuple[pd.Series | None, str]:
+    """Hourly level of the prepared fit (`run_prepare_swiss`) for the Swiss price of
+    the target day, and a status for the run's source summary."""
+    try:
+        stored = _read_model_state(engine, SWISS_FIT, market_area)
+        prepared = pickle.loads(stored) if stored is not None else None
+        if prepared is None or prepared["day"] != target_date:
+            raise ValueError(f"not prepared for {target_date}")
+        level = swiss_no_exaa_level(prepared, swiss)
+        if level.reindex(swiss.index).isna().any():
+            raise ValueError("incomplete level")
+        status = "ok"
+    except Exception as exc:  # the update does without this model
+        level, status = None, f"left out: {type(exc).__name__}: {str(exc).splitlines()[0] if str(exc) else ''}"
+    print(f"Model without EXAA, with the Swiss price: {status}")
     return level, status
 
 
@@ -1234,11 +1302,18 @@ def run_db_forecast(args: argparse.Namespace) -> int:
 
 
 def run_swiss_update(args: argparse.Namespace) -> int:
-    """Move the hourly level of the latest forecast towards the Swiss day-ahead price
-    of the target day (PriceForecastConfig.swiss_weight) and write the result as a
-    new run. Exit code 0 without a new run when the forecast was already updated, the
-    Swiss price is not out yet (the job runs once a minute until it is there) or CH and
-    EXAA are too far apart (swiss_gap_too_large)."""
+    """Bring the Swiss day-ahead price of the target day into the latest forecast and
+    write the result as a new run. The quarter-hour shape does not change, the hourly
+    level does:
+
+    - with EXAA: `swiss_weight` of the way to swiss_level, unless CH and EXAA are too
+      far apart (swiss_gap_too_large); on days with stale EXAA then
+      `no_exaa_stale_weight` of the way to the model without EXAA (run_prepare_swiss);
+    - without EXAA: the level of the model without EXAA.
+
+    Exit code 0 without a new run when the forecast was already updated, the Swiss
+    price is not out yet (the job runs once a minute until it is there) or no step
+    applies."""
     target_date = _parse_target_date(args.target_date)
     config = PriceForecastConfig(market_area=args.market_area)
     engine = create_engine(resolve_database_uri(args.database_uri))
@@ -1263,9 +1338,7 @@ def run_swiss_update(args: argparse.Namespace) -> int:
         if "swiss_update_of" in summary:
             print(f"Swiss update: forecast run {run.run_id} already holds the Swiss price; nothing to do.")
             return 0
-        if summary.get("upstream_variant") not in {"exaa", "exaa_only"}:
-            print(f"Swiss update: forecast run {run.run_id} was made without EXAA; nothing to do.")
-            return 0
+        with_exaa = summary.get("upstream_variant") in {"exaa", "exaa_only"}
         point = pd.read_sql_query(
             text(
                 f'SELECT delivery_start_utc, delivery_end_utc, value_eur_mwh FROM "{FORECAST_SCHEMA}".point_forecasts '
@@ -1283,34 +1356,56 @@ def run_swiss_update(args: argparse.Namespace) -> int:
     if swiss.reindex(target_hours).isna().any():
         print(f"Swiss update: the Swiss day-ahead price of {target_date} is not published yet.")
         return 0
+    own, own_status = None, "not needed"
+    if not with_exaa or exaa_is_stale(target_date):
+        own, own_status = compute_swiss_no_exaa_level(engine, args.market_area, target_date, swiss.reindex(target_hours))
     price, exaa, covariates, _ = load_oeds_inputs(engine, args.market_area, target_date, history)
-    if exaa is not None:
+
+    level = None
+    if with_exaa:
         # Only when Switzerland is not decoupled from the EXAA.
         exaa_day = exaa[(exaa.index >= target_hours[0]) & (exaa.index < target_hours[-1] + pd.Timedelta(hours=1))]
         gap = float(swiss.reindex(target_hours).mean() - exaa_day.mean())
         if swiss_gap_too_large(gap, target_date, config):
-            print(f"Swiss update: CH - EXAA of {target_date} is {gap:+.0f} EUR/MWh, too far apart; forecast unchanged.")
-            return 0
-    level = swiss_level(price, exaa, swiss, covariates, target_date, config)
-    if level is None:
-        print(f"Swiss update: not enough data for the Swiss model of {target_date}; forecast unchanged.")
+            print(f"Swiss update: CH - EXAA of {target_date} is {gap:+.0f} EUR/MWh, too far apart for the Swiss model.")
+        else:
+            level = swiss_level(price, exaa, swiss, covariates, target_date, config)
+            if level is None:
+                print(f"Swiss update: not enough data for the Swiss model of {target_date}.")
+    if level is None and own is None:
+        print("Swiss update: forecast unchanged.")
         return 0
 
-    # Hourly level `swiss_weight` of the way to the Swiss model, quarter-hour
-    # shape unchanged.
     point["delivery_start_utc"] = pd.to_datetime(point["delivery_start_utc"], utc=True)
     hour = pd.DatetimeIndex(point["delivery_start_utc"]).floor("h")
     current = point["value_eur_mwh"].groupby(hour).transform("mean").to_numpy()
-    shift = pd.Series(config.swiss_weight * (level.reindex(hour).to_numpy() - current), index=point["delivery_start_utc"])
-    # Quantiles: recomputed around the forecast before the shift, with the Swiss
-    # price as further input of the boosted quantiles, then moved along with the
-    # point forecast.
-    quantiles = mixed_quantiles(point, price, exaa, covariates, target_date, config, swiss)
-    point["value_eur_mwh"] = point["value_eur_mwh"] + shift.to_numpy()
-    quantiles["value_eur_mwh"] = quantiles["value_eur_mwh"] + shift.reindex(quantiles["delivery_start_utc"]).to_numpy()
+    updated = current
+    if level is not None:
+        updated = (1 - config.swiss_weight) * updated + config.swiss_weight * level.reindex(hour).to_numpy()
+    if own is not None:
+        weight = config.no_exaa_stale_weight if with_exaa else 1.0
+        updated = (1 - weight) * updated + weight * own.reindex(hour).to_numpy()
+    shift = pd.Series(updated - current, index=point["delivery_start_utc"])
+    if with_exaa:
+        # Quantiles: recomputed around the forecast before the shift, with the Swiss
+        # price as further input of the boosted quantiles when the Swiss model applies,
+        # then moved along with the point forecast.
+        quantiles = mixed_quantiles(
+            point, price, exaa, covariates, target_date, config, swiss if level is not None else None
+        )
+        quantiles["value_eur_mwh"] = quantiles["value_eur_mwh"] + shift.reindex(quantiles["delivery_start_utc"]).to_numpy()
+        point["value_eur_mwh"] = point["value_eur_mwh"] + shift.to_numpy()
+    else:
+        point["value_eur_mwh"] = point["value_eur_mwh"] + shift.to_numpy()
+        quantiles = own_level_quantiles(point, price, own, config)
 
     run_id = str(uuid.uuid4())
-    summary = summary | {"swiss_update_of": run.run_id, "swiss_level_shift_mean_eur_mwh": round(float(shift.mean()), 2)}
+    summary = summary | {
+        "swiss_update_of": run.run_id,
+        "swiss_level_shift_mean_eur_mwh": round(float(shift.mean()), 2),
+        "swiss_model": "ok" if level is not None else "left out",
+        "no_exaa_swiss_model": own_status,
+    }
     write_run(
         engine,
         run_id,
@@ -1332,8 +1427,8 @@ def run_swiss_update(args: argparse.Namespace) -> int:
     update_run_status(engine, run_id, "completed")
     mark_previous_runs_superseded(engine, run_id, args.market_area, target_date, "day_ahead")
     print(
-        f"Swiss update: hourly level moved by {shift.mean():+.1f} EUR/MWh on average "
-        f"(weight {config.swiss_weight}), run_id={run_id} replaces {run.run_id}."
+        f"Swiss update: hourly level moved by {shift.mean():+.1f} EUR/MWh on average, "
+        f"run_id={run_id} replaces {run.run_id}."
     )
     if args.submit:
         from scripts.submit_energy_arena import main as submit_energy_arena
@@ -1365,7 +1460,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--swiss-update",
         action="store_true",
-        help="on stale-EXAA days, move the latest forecast towards the Swiss day-ahead price (no LEAR run)",
+        help="bring the Swiss day-ahead price into the latest forecast (no LEAR run)",
+    )
+    parser.add_argument(
+        "--prepare-swiss",
+        action="store_true",
+        help="fit the model without EXAA for --swiss-update ahead of the Swiss price (several minutes)",
     )
     parser.add_argument("--submit", action="store_true", help="with --swiss-update: submit a new run to the Energy Arena")
     parser.add_argument(
@@ -1386,6 +1486,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.self_test:
         return run_self_test(args)
+    if args.prepare_swiss:
+        return run_prepare_swiss(args)
     if args.swiss_update:
         return run_swiss_update(args)
     return run_db_forecast(args)
